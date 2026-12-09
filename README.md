@@ -88,6 +88,17 @@ make eval-new                                               # score existing wei
 .venv/bin/python scripts/train.py y26s-freeze               # final model on all but test
 ```
 
+Unattended run of every experiment, resumable after a power cut (an interrupted fold goes on
+from its last full epoch, no internet needed):
+
+```bash
+bash scripts/night.sh start       # also: status, stop, --smoke (CPU rehearsal)
+.venv/bin/python scripts/compare.py --videos cv --baseline y26s-freeze-before
+.venv/bin/python scripts/evaluate.py WEIGHTS --videos new --sahi --track
+.venv/bin/python scripts/evaluate.py gdino:IDEA-Research/grounding-dino-tiny   # zero-shot
+.venv/bin/python scripts/gradcam.py WEIGHTS --videos new     # pictures stay in runs/
+```
+
 Experiments are listed in `config/experiments.yaml`. Training runs locally on one 24 GB
 GPU (RTX 5090 Laptop) and refuses to start while another job holds it
 (`train.min_free_gb`). EXP-001 to EXP-010 were trained on Colab; the notebook is kept as a
