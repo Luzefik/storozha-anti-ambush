@@ -79,18 +79,27 @@ Faster R-CNN as a two-stage reference, SAHI tiling, and finally the shared evalu
 
 ## Quick start
 
-Local (laptop, CPU: data pipeline, audit, evaluation):
+```bash
+make setup                                                  # .venv with CUDA torch
+.venv/bin/python scripts/download_data.py                   # Z-FPV-v1, gated, HF_TOKEN in .env
+make eval-new                                               # score existing weights (CPU)
+.venv/bin/python scripts/cross_validate.py --dry-run        # show the folds
+.venv/bin/python scripts/cross_validate.py y26s-freeze      # cross-validate by video (GPU)
+.venv/bin/python scripts/train.py y26s-freeze               # final model on all but test
+```
 
-
-Training (Colab GPU): notebook [`notebooks/model-evaluations.ipynb`](notebooks/model-evaluations.ipynb);
-setup notes in [`notebooks/README.md`](notebooks/README.md#running-on-colab).
+Experiments are listed in `config/experiments.yaml`. Training runs locally on one 24 GB
+GPU (RTX 5090 Laptop) and refuses to start while another job holds it
+(`train.min_free_gb`). EXP-001 to EXP-010 were trained on Colab; the notebook is kept as a
+record and does not run locally.
 
 ## Repository structure
 
 ```
 src/zfpv/data/      frames, coco_to_yolo, split, audit, tiling
+src/zfpv/train/     augmentation presets, shared-GPU guard
 src/zfpv/eval/      Detector interface (one adapter per model library) + shared evaluator
-scripts/            download_data.py, prepare_data.py: thin CLIs over src/
+scripts/            download_data.py, prepare_data.py, cross_validate.py, train.py, evaluate.py: thin CLIs over src/
 config/             default.yaml + splits/video_split_manifest.csv (the split is config)
 notebooks/          NN-topic-initials.ipynb, one owner each (see notebooks/README.md)
 results/            experiments.md, metrics/*.json, figures/ (committed, small)

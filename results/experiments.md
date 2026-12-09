@@ -105,6 +105,28 @@ Same structure as an `exp:` commit body.
   `video-26`) is the weakest: first target for error analysis. Fold 1 (night + thermal) is
   the best: check whether those videos are simply easier (larger boxes).
 
+### EXP-013: Colab models on our own annotated videos (2026-12-09)
+
+- **Hypothesis:** the Colab models (EXP-005, 007 to 010) transfer to footage they never saw.
+- **Setup:** `scripts/evaluate.py --videos new`, 1280 px, every 10th frame, shared evaluator.
+  `vid2` shows the same footage as Z-FPV-v1 train `video-17`, so it is left out of the mean.
+  113 of 4877 boxes sit on no drone and are ignored (`new_videos.ignore` in the config).
+- **Result** (mean over 8 videos; recall and false alarms at confidence 0.25, IoU 0.25):
+
+  | run | AP@0.5 | AP@0.25 | recall | false alarms |
+  |---|---|---|---|---|
+  | exp005-yolo26n-1280-scale09 | 0.001 | 0.005 | 0.020 | 0.234 |
+  | exp007-yolov8s-p2-1280 | 0.029 | 0.045 | 0.050 | 0.560 |
+  | exp008-yolo26s-1280 | 0.012 | 0.034 | 0.042 | 0.139 |
+  | exp009-yolo26n-1280-freeze10 | 0.032 | 0.062 | 0.100 | 0.311 |
+  | exp010-yolo11n-1280 | 0.004 | 0.123 | 0.106 | 0.034 |
+
+- **Conclusion:** rejected. Every model scores 1.00 on the leaked `vid2` and almost nothing
+  elsewhere: they memorised the training videos. Model size is not the bottleneck, variety
+  of footage is. On Z-FPV-v1 val a different model wins on each of the 4 videos, so EXP-005
+  to EXP-010 cannot be ranked. `freeze=10` held its score best (last10 mAP50 0.39 against
+  0.12 to 0.26) and becomes the default.
+
 ## Planned
 
 All on the EXP-004 folds, same seed and epochs, compared on `last10` mean ± std.
