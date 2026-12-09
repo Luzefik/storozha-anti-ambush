@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import importlib
+import json
+import os
 import platform
 import random
 import subprocess
 import sys
+from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 
@@ -22,6 +26,31 @@ def set_seed(seed: int) -> None:
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+
+
+def save_atomic(path: Path, write: Callable[[Path], object]) -> None:
+    """write(temporary path), then rename it to path.
+
+    After a power cut path holds either the old or the new content, never half a file.
+    """
+    tmp = path.with_name(path.name + ".tmp")
+    write(tmp)
+    _fsync(tmp)
+    os.replace(tmp, path)
+    _fsync(path.parent)
+
+
+def _fsync(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def save_json(path: Path, value) -> None:
+    text = json.dumps(value, indent=1, allow_nan=False) + "\n"
+    save_atomic(Path(path), lambda tmp: tmp.write_text(text))
 
 
 def _version(module: str) -> str | None:

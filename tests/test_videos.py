@@ -5,7 +5,7 @@ from zfpv.config import load_config
 from zfpv.data.folds import make_folds, training_frames, yolo_label
 from zfpv.data.videos import Video, parse_coco
 from zfpv.eval.alarms import alarm_rates
-from zfpv.eval.run import macro
+from zfpv.eval.run import METRICS, macro
 from zfpv.train import gpu
 
 BOX = np.array([[10.0, 10, 20, 20]])
@@ -58,7 +58,7 @@ def test_alarm_rates():
 
 
 def test_macro_skips_undefined_values():
-    row = {"AP@0.5": 1.0, "AP@0.25": 1.0, "recall": 1.0}
+    row = dict.fromkeys(METRICS, 1.0)
     out = macro({"a": row | {"false_alarms": None}, "b": row | {"false_alarms": 0.5}}, ["a", "b"])
     assert out["false_alarms"] == 0.5
 

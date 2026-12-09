@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 
 import cv2
+import numpy as np
 import yaml
 
 from zfpv.data.videos import Video
+from zfpv.utils import save_json
 
 
 def make_folds(videos: list[Video], k: int, groups: list[list[str]]) -> list[list[str]]:
@@ -53,13 +57,18 @@ def write_frames(video: Video, frames: list[int], root: Path) -> list[Path]:
     images, labels = root / "images" / video.name, root / "labels" / video.name
     images.mkdir(parents=True, exist_ok=True)
     labels.mkdir(parents=True, exist_ok=True)
-    todo = [i for i in frames if not (labels / f"{i:06d}.txt").exists()]
-    if todo:
+    # Existing files prove nothing: a power cut leaves empty ones, and an empty label means
+    # "no drone". Only frames listed here are known to have reached the disk.
+    marker = root / f"{video.name}.json"
+    finished = set(json.loads(marker.read_text())) if marker.exists() else set()
+    if todo := [i for i in frames if i not in finished]:
         for i, image in video.read(todo):
+            image = np.ascontiguousarray(image)
             cv2.imwrite(str(images / f"{i:06d}.jpg"), image, [cv2.IMWRITE_JPEG_QUALITY, 95])
             h, w = image.shape[:2]
-            # the label is written last, so it marks a finished frame
             (labels / f"{i:06d}.txt").write_text(yolo_label(video.gt(i), w, h))
+        os.sync()
+        save_json(marker, sorted(finished | set(todo)))
     return [(images / f"{i:06d}.jpg").resolve() for i in frames]
 
 
@@ -67,7 +76,8 @@ def build_dataset(cfg: dict, name: str, train: list[Video], val: list[Video] | N
     """Write train.txt / val.txt / data.yaml for one training run, return data.yaml."""
     out = Path(cfg["paths"]["fold_dir"]) / name
     out.mkdir(parents=True, exist_ok=True)
-    root = Path(cfg["paths"]["sampled_dir"])
+    # cropped and uncropped frames must not mix
+    root = Path(cfg["paths"]["sampled_dir"]) / ("crop" if cfg["crop_black_bars"] else "full")
     for split, videos in (("train", train), ("val", val or train[:1])):
         paths = []
         for v in videos:

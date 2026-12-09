@@ -46,6 +46,9 @@ baseline:
 logging:
   level: INFO
 
+# Hide black side bars (portrait clips saved as landscape) in training and scoring.
+crop_black_bars: true
+
 # Extra annotated videos (vid1..vid10), kept separate from Z-FPV-v1.
 new_videos:
   videos_dir: data/raw/new-videos/videos
@@ -61,6 +64,12 @@ new_videos:
 infer:
   imgsz: 1280
   conf_alarm: 0.25          # operating point for alarm recall / false alarms
+  false_per_minute: 2       # compare models at this many false alarms per minute of video
+  size_buckets: [0, 16, 32, 96, 100000]   # px at infer.imgsz
+  track_stride: 2           # with the tracker: run on every 2nd frame
+  track_window: 5           # ... and average the score over this many of them
+  sahi_tile: 640            # SAHI: tile side in frame pixels; a tile is enlarged to imgsz
+  sahi_overlap: 0.2
   stride: 10                # score every 10th frame: neighbours are near-duplicates
 
 cv:
@@ -85,3 +94,12 @@ train:
   cos_lr: true
   warmup_epochs: 1
   close_mosaic: 5
+
+# Torch models (RF-DETR, D-FINE, Faster R-CNN); YOLO uses `train` above.
+torch_train:
+  epochs: 15
+  batch: 4
+  lr: 0.0001
+  lr_backbone: 0.00001
+  weight_decay: 0.0001
+  warmup_steps: 200

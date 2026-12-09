@@ -1,5 +1,22 @@
-# Cross-validated with scripts/cross_validate.py. One change at a time.
-y26n:               {weights: yolo26n.pt, augment: base}
-y26n-freeze:        {weights: yolo26n.pt, augment: base, freeze: 10}
-y26s-freeze:        {weights: yolo26s.pt, augment: base, freeze: 10}
-y26s-freeze-domain: {weights: yolo26s.pt, augment: domain, freeze: 10}
+# Cross-validated with scripts/cross_validate.py on identical folds.
+
+# The Colab architectures, retrained the same way so that they can be compared.
+y26n:               {arch: yolo, weights: yolo26n.pt, augment: base}
+y26s:               {arch: yolo, weights: yolo26s.pt, augment: base}
+y11n:               {arch: yolo, weights: yolo11n.pt, augment: base}
+y8s-p2:             {arch: yolo, weights: yolov8s-p2.yaml, augment: base, pretrained: yolov8s.pt, batch: 4}
+
+# One change at a time from here on. Baseline: y26s-freeze.
+y26n-freeze:        {arch: yolo, weights: yolo26n.pt, augment: base, freeze: 10}
+y26s-freeze:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10}
+y26s-freeze-domain: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10}
+y11s-freeze:        {arch: yolo, weights: yolo11s.pt, augment: base, freeze: 10}
+
+# Main question of the proposal: does extending the dataset help? Same model and folds,
+# trained on Z-FPV-v1 only. Compare with y26s-freeze.
+y26s-freeze-before: {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, data: zfpv}
+
+# Transformers and a two-stage CNN.
+rfdetr-m:           {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960}
+dfine-s:            {arch: hf, weights: ustc-community/dfine-small-coco, augment: base, imgsz: 960}
+frcnn-r50:          {arch: fasterrcnn, weights: coco, augment: base, imgsz: 960}

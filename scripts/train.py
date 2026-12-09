@@ -14,7 +14,7 @@ import yaml
 from zfpv.config import load_config
 from zfpv.data.folds import build_dataset
 from zfpv.data.videos import load_catalog
-from zfpv.train.fit import fit
+from zfpv.train.fit import check_same_run, fit_any
 
 
 def main() -> None:
@@ -25,9 +25,13 @@ def main() -> None:
 
     cfg = load_config(overrides=args.override)
     spec = yaml.safe_load(Path("config/experiments.yaml").read_text())[args.experiment]
+    sources = spec.pop("data", "all")
     train = [v for v in load_catalog(cfg).values() if v.split != "test"]
+    if sources == "zfpv":
+        train = [v for v in train if v.split != "new"]
     name = f"{args.experiment}-final"
-    print(fit(cfg, name, build_dataset(cfg, name, train), **spec))
+    check_same_run(cfg, name, spec, train)
+    print(fit_any(cfg, name, build_dataset(cfg, name, train), **spec))
 
 
 if __name__ == "__main__":
