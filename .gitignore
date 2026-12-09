@@ -219,7 +219,6 @@ __marimo__/
 
 # --- Project-specific ---
 
-# Data: never commit raw/interim/processed data, only the checksums and READMEs
 data/raw/*
 !data/raw/.gitkeep
 !data/raw/CHECKSUMS.txt
@@ -228,23 +227,49 @@ data/interim/*
 data/processed/*
 !data/processed/.gitkeep
 
-# Models: weights are never committed or published (dataset licence, see models/README.md)
+# Runs and weights: never committed (dataset licence)
+runs/
 models/*
 !models/.gitkeep
 !models/README.md
+.ultralytics/
 
-# Note: results/metrics/*.json and results/figures/*.png ARE committed (small, and
-# they're what makes the numbers in README verifiable without rerunning training).
+# Second line of defence: these types stay out of git wherever they are
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.npy
+*.npz
+*.pt
+*.pth
+*.onnx
+*.engine
+*.torchscript
+*.safetensors
+*.zip
+*.tar.gz
+instances_*.json
+add-videos/
+annotated_videos/
+predictions/
 
-# Env secrets
+# Plots of numbers are fine to publish, frames are not
+!results/figures/*.png
+
+# Secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 
 # OS / IDE noise
 .DS_Store
 .idea/
-
-# Ultralytics: downloaded/trained weights and run folders (one pattern per line:
-# gitignore does not split on commas)
-*.pt
 *.part
-runs/
