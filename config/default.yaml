@@ -14,6 +14,8 @@ paths:
   split_manifest: config/splits/video_split_manifest.csv   # tracked in git: the split IS config
   frames_dir: data/interim/frames           # frames_dir/<video>/frame_000000.png
   yolo_dir: data/processed/yolo             # model-ready images/labels, laid out per split
+  sampled_dir: data/interim/sampled         # training frames (jpg) + labels, per video
+  fold_dir: data/processed/folds            # train/val lists, one folder per training run
   results_dir: results
   experiments_log: results/experiments.md
 
@@ -43,3 +45,43 @@ baseline:
     seed: 42
 logging:
   level: INFO
+
+# Extra annotated videos (vid1..vid10), kept separate from Z-FPV-v1.
+new_videos:
+  videos_dir: data/raw/new-videos/videos
+  annotations_dir: data/raw/new-videos/annotations
+  # Frames [first, last] whose box is not on a drone. Excluded from training and scoring;
+  # the annotation files themselves are never edited.
+  ignore:
+    vid3: [[1084, 1183]]    # scene cut, the track was not ended
+    vid6: [[198, 210]]      # the drone is above the top edge of the frame
+  # Already in Z-FPV-v1 train (seen mirrored in train_batch mosaics): reported, not averaged.
+  seen_in_training: [vid2]
+
+infer:
+  imgsz: 1280
+  conf_alarm: 0.25          # operating point for alarm recall / false alarms
+  stride: 10                # score every 10th frame: neighbours are near-duplicates
+
+cv:
+  k: 4
+  stride_pos: 5             # training: every 5th frame with a drone ...
+  stride_neg: 15            # ... and every 15th without
+  same_footage:             # groups that must stay in one fold
+    - [vid2, video-17]
+
+# Local training on one 24 GB GPU (was Colab).
+train:
+  device: "0"
+  min_free_gb: 14           # refuse to start while somebody else is using the GPU
+  project: runs/local
+  imgsz: 1280
+  epochs: 30
+  batch: 8
+  workers: 6
+  optimizer: AdamW          # explicit: optimizer=auto silently ignores lr0
+  lr0: 0.0005
+  lrf: 0.1
+  cos_lr: true
+  warmup_epochs: 1
+  close_mosaic: 5
