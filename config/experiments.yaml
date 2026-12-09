@@ -1,0 +1,5 @@
+# Cross-validated with scripts/cross_validate.py. One change at a time.
+y26n:               {weights: yolo26n.pt, augment: base}
+y26n-freeze:        {weights: yolo26n.pt, augment: base, freeze: 10}
+y26s-freeze:        {weights: yolo26s.pt, augment: base, freeze: 10}
+y26s-freeze-domain: {weights: yolo26s.pt, augment: domain, freeze: 10}
