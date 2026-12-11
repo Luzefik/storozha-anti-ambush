@@ -20,7 +20,8 @@ def fuse(predictions: list[np.ndarray], iou_threshold: float = 0.5) -> np.ndarra
         group = dets[near]
         # sorted by score, so the first one of each model is its best
         best = group[np.unique(group[:, 5], return_index=True)[1]]
-        out.append([*np.average(best[:, :4], axis=0, weights=best[:, 4] + 1e-9), best[:, 4].sum() / n])
+        box = np.average(best[:, :4], axis=0, weights=best[:, 4] + 1e-9)
+        out.append([*box, best[:, 4].sum() / n])
         dets = dets[~near]
     out = np.array(out, float).reshape(-1, 5)
     return out[np.argsort(-out[:, 4], kind="stable")]
