@@ -6,12 +6,12 @@ ens-3
 ens-4
 rfdetr-m-domain
 frcnn-r50-domain
-rfdetr-m-hard
+# on hold, many "false alarms" are drones nobody annotated: rfdetr-m-hard
 y26s-fd-balance
 y26s-fd-paste
 y26s-fd-tiles sahi
-y26s-fd-hard
-rfdetr-m-random
+# on hold, many "false alarms" are drones nobody annotated: y26s-fd-hard
+# on hold, many "false alarms" are drones nobody annotated: rfdetr-m-random
 rfdetr-m-paste
 rfdetr-m-balance
 dfine-s-domain
