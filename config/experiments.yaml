@@ -48,3 +48,10 @@ y26s-freeze-s2:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 
 y26s-freeze-domain-s2: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, seed: 43}
 y26s-freeze-before-s2: {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, data: zfpv, seed: 43}
 rfdetr-m-s2:           {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, seed: 43}
+# Round 3: repeat what looked good, so that a seed's luck is not reported as an effect.
+rfdetr-m-paste-s2:     {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, paste: 400, seed: 43}
+rfdetr-m-paste-domain: {arch: hf, weights: Roboflow/rf-detr-medium, augment: domain, imgsz: 960, paste: 400}
+y26s-freeze-domain-s3: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, seed: 44}
+y26s-freeze-s3:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, seed: 44}
+ens-rfdetr-y26s-s2:    {arch: ensemble, members: [rfdetr-m-s2, y26s-freeze-domain-s2]}
+ens-paste-y26s:        {arch: ensemble, members: [rfdetr-m-paste, y26s-freeze-domain]}

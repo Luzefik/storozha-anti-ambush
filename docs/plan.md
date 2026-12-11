@@ -38,3 +38,16 @@ Run: `bash scripts/night.sh start`; the order is in `config/queue.txt`.
 
 - Videos without a drone, from the same camera and places as those with one.
 - vid5 is not annotated; vid8 marks every box as occluded.
+
+## Round 3 (from 2026-12-12)
+
+Round 2 showed that a second seed of the same model moves recall by about 0.07
+(y26s-freeze-domain: 0.348, then 0.273). The interval over videos does not include that.
+
+1. **Repeat** every result worth reporting with 2 to 3 seeds; report the mean over seeds.
+2. **Ensembles** from the second-seed models, and with RF-DETR + pasted drones.
+3. **Pasted drones, more natural** (noise and blur of the background), for YOLO too:
+   now YOLO learns to fire on the paste itself (video-15 interface marks).
+4. **Corrected annotations** (team): then hard frames, and retrain the leaders.
+5. **Choose one model** by mean over seeds, recall at 2 false alarms per minute first.
+6. **Final test** once, then report and slides.

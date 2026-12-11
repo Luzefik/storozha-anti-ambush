@@ -19,3 +19,9 @@ y26s-freeze-domain-s2
 y26s-freeze-s2
 y26s-freeze-before-s2
 rfdetr-m-s2
+ens-rfdetr-y26s-s2
+ens-paste-y26s
+rfdetr-m-paste-s2
+y26s-freeze-domain-s3
+y26s-freeze-s3
+rfdetr-m-paste-domain
