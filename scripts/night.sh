@@ -11,9 +11,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 PY=(.venv/bin/python)
-# most useful first, in case the night is too short
-EXPERIMENTS=(y26s-freeze y26s-freeze-before rfdetr-m y26n dfine-s y26s-freeze-domain frcnn-r50
-             y26n-freeze y26s y11s-freeze y11n y8s-p2)
+# one experiment per line, most useful first; may be extended while this runs
+QUEUE=config/queue.txt
+queue() { grep -v "^#" "$QUEUE" | grep .; }
 OVERRIDE=()
 MIN_FREE_MB=20000  # the other project's vLLM needs the whole GPU, so wait until it is gone
 QUIET_MIN=10       # ... and not merely restarting
@@ -36,7 +36,7 @@ case "${1:-}" in
     if flock -n runs/night.lock true; then echo "not running"; else echo "running"; fi
     grep -a "^===" "$LOG" 2> /dev/null | tail -n 5
     tail -c 300 "$LOG" 2> /dev/null | tr '\r' '\n' | tail -n 2
-    for e in "${EXPERIMENTS[@]}"; do
+    queue | while read -r e _; do
       echo "$e: $(find runs/local -path "runs/local/$e-fold*/scores.json" 2> /dev/null | wc -l) folds done"
     done
     exit ;;
@@ -106,19 +106,28 @@ experiment() {
   run scripts/cross_validate.py "$1" "${OVERRIDE[@]}" || return
   run scripts/cross_validate.py "$1" --track "${OVERRIDE[@]}" || return
   # SAHI takes about 9x longer to score, so only for the baseline
-  if [[ $1 == y26s-freeze ]]; then
+  if [[ ${2:-} == sahi ]]; then
     run scripts/cross_validate.py "$1" --sahi "${OVERRIDE[@]}" || return
   fi
 }
 
 failed=()
-for exp in "${EXPERIMENTS[@]}"; do
+declare -A seen
+next() { # first line of the queue that this run has not tried
+  local e o
+  while read -r e o; do
+    [[ -z ${seen[$e]:-} ]] && { exp=$e option=$o; return 0; }
+  done < <(queue)
+  return 1
+}
+while next; do
+  seen[$exp]=1
   tries=3
   [[ "$1" == --smoke ]] && tries=1
   while ((tries > 0)); do
     wait_ready
     echo "=== $(date '+%F %T') $exp"
-    experiment "$exp"
+    experiment "$exp" $option
     code=$?
     ((code == 0)) && break
     ((code != LATER)) && tries=$((tries - 1))

@@ -1,0 +1,21 @@
+# What scripts/night.sh trains, top to bottom. Finished work is skipped. "sahi": also score on tiles.
+ens-rfdetr-y26s
+ens-frcnn-y26s
+ens-rfdetr-frcnn
+ens-3
+ens-4
+rfdetr-m-domain
+frcnn-r50-domain
+rfdetr-m-hard
+y26s-fd-balance
+y26s-fd-paste
+y26s-fd-tiles sahi
+y26s-fd-hard
+rfdetr-m-random
+rfdetr-m-paste
+rfdetr-m-balance
+dfine-s-domain
+y26s-freeze-domain-s2
+y26s-freeze-s2
+y26s-freeze-before-s2
+rfdetr-m-s2

@@ -72,17 +72,19 @@ def write_frames(video: Video, frames: list[int], root: Path) -> list[Path]:
     return [(images / f"{i:06d}.jpg").resolve() for i in frames]
 
 
-def build_dataset(cfg: dict, name: str, train: list[Video], val: list[Video] | None = None) -> Path:
-    """Write train.txt / val.txt / data.yaml for one training run, return data.yaml."""
+def build_dataset(cfg: dict, name: str, train: list[Video], opts=None, weights=None) -> Path:
+    """Write train.txt / val.txt / data.yaml for one training run, return data.yaml.
+
+    opts: see zfpv.data.extra.extend.
+    """
+    from zfpv.data.extra import extend
     out = Path(cfg["paths"]["fold_dir"]) / name
     out.mkdir(parents=True, exist_ok=True)
     # cropped and uncropped frames must not mix
     root = Path(cfg["paths"]["sampled_dir"]) / ("crop" if cfg["crop_black_bars"] else "full")
-    for split, videos in (("train", train), ("val", val or train[:1])):
-        paths = []
-        for v in videos:
-            frames = training_frames(v, cfg["cv"]["stride_pos"], cfg["cv"]["stride_neg"])
-            paths += write_frames(v, frames, root)
+    # val is never used (fixed number of epochs), but Ultralytics wants one
+    for split, videos, options in (("train", train, opts or {}), ("val", train[:1], {})):
+        paths = extend(cfg, videos, options, root, out, weights)
         (out / f"{split}.txt").write_text("\n".join(map(str, paths)) + "\n")
     spec = {
         "path": str(out.resolve()),

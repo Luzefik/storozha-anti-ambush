@@ -193,7 +193,9 @@ def autocast(device: torch.device):
     return torch.autocast(device.type, torch.bfloat16, enabled=device.type == "cuda")
 
 
-def fit_torch(cfg, name, data_yaml, arch: str, weights: str, augment: str, imgsz: int) -> Path:
+def fit_torch(
+    cfg, name, data_yaml, arch: str, weights: str, augment: str, imgsz: int, batch=None
+) -> Path:
     params = cfg["torch_train"]
     device = _device(cfg["train"]["device"])
     set_seed(cfg["seed"])
@@ -213,7 +215,7 @@ def fit_torch(cfg, name, data_yaml, arch: str, weights: str, augment: str, imgsz
     optimizer = torch.optim.AdamW(groups, weight_decay=params["weight_decay"])
     data = YoloListDataset(Path(data_yaml).parent / "train.txt", imgsz, augment, cfg["seed"])
     workers = cfg["train"]["workers"]
-    batch = min(params["batch"], len(data))
+    batch = min(batch or params["batch"], len(data))
     loader = DataLoader(
         data,
         batch,

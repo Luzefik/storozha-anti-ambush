@@ -16,6 +16,7 @@ import yaml
 from zfpv.config import load_config
 from zfpv.data.folds import build_dataset, make_folds, training_frames
 from zfpv.data.videos import load_catalog
+from zfpv.eval.ensemble import EnsembleDetector
 from zfpv.eval.run import macro, score_videos
 from zfpv.eval.sahi import TiledDetector
 from zfpv.eval.tracker import TrackSmoother
@@ -24,11 +25,38 @@ from zfpv.train.gpu import require_free
 from zfpv.utils import env_info, save_json
 
 
+DATA_OPTIONS = ("balance", "hard", "tiles", "paste")  # see zfpv.data.extra.extend
+
+
+def make_detector(cfg: dict, name: str, spec: dict, opts: dict, train: list, k: int):
+    """Train this fold unless it is trained already, and load it."""
+
+    def finished(exp: str) -> Path:
+        if (path := trained_weights(cfg, f"{exp}-fold{k}")) is None:
+            raise SystemExit(f"{name} needs {exp} to be trained first")
+        return path
+
+    device = cfg["train"]["device"]
+    if spec["arch"] == "ensemble":
+        require_free(device, 8)
+        return EnsembleDetector([load_detector(finished(m), cfg, device) for m in spec["members"]])
+    weights = trained_weights(cfg, name)
+    if weights is None:
+        require_free(device, cfg["train"]["min_free_gb"])
+        miner = finished(opts["hard"]["from"]) if opts.get("hard") else None
+        weights = fit_any(cfg, name, build_dataset(cfg, name, train, opts, miner), **spec)
+    require_free(device, 4)
+    return load_detector(weights, cfg, device)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("experiments", nargs="*")
     parser.add_argument("--sahi", action="store_true", help="also predict on tiles")
     parser.add_argument("--track", action="store_true", help="rescore with the tracker")
+    parser.add_argument(
+        "--predictions", action="store_true", help="score again where boxes were not saved"
+    )
     parser.add_argument("--dry-run", action="store_true", help="print the folds and exit")
     parser.add_argument("--override", nargs="*", default=[])
     args = parser.parse_args()
@@ -58,6 +86,8 @@ def main() -> None:
         spec = dict(experiments[exp])
         # "zfpv": the dataset before it was extended, "all" (default): after
         sources = spec.pop("data", "all")
+        opts = {key: spec.pop(key) for key in DATA_OPTIONS if key in spec}
+        run_cfg = cfg | {"seed": spec.pop("seed", cfg["seed"])}
         per_video: dict[str, dict] = {}
         for k, fold in enumerate(folds):
             name = f"{exp}-fold{k}"
@@ -65,19 +95,17 @@ def main() -> None:
             train = [v for n, v in catalog.items() if n not in fold]
             if sources == "zfpv":
                 train = [v for v in train if v.split != "new"]
-            check_same_run(cfg, name, experiments[exp], train)
-            if not done.exists():
-                weights = trained_weights(cfg, name)
-                if weights is None:
-                    weights = fit_any(cfg, name, build_dataset(cfg, name, train), **spec)
-                require_free(cfg["train"]["device"], 4)
-                det = load_detector(weights, cfg, cfg["train"]["device"])
+            check_same_run(run_cfg, name, experiments[exp], train)
+            boxes = done.with_name(f"predictions{tag}.json")
+            if not done.exists() or (args.predictions and not boxes.exists()):
+                det = make_detector(run_cfg, name, spec, opts, train, k)
                 if args.sahi:
                     det = TiledDetector(
                         det, cfg["infer"]["sahi_tile"], cfg["infer"]["sahi_overlap"]
                     )
                 held_out = [catalog[n] for n in fold]
-                scores, records = score_videos(det, held_out, cfg, tracker)
+                scores, records = score_videos(det, held_out, cfg, tracker, keep := {})
+                save_json(boxes, keep)
                 save_json(done.with_name(f"records{tag}.json"), records)
                 save_json(done, scores)  # last: it marks the fold as finished
             per_video |= json.loads(done.read_text())

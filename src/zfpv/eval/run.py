@@ -17,9 +17,12 @@ METRICS = ("AP@0.5", "AP@0.5:0.95", "AP@0.25", "precision", "recall", "f1", "fal
 
 
 def score_videos(
-    detector: Detector, videos: list[Video], cfg: dict, tracker=None
+    detector: Detector, videos: list[Video], cfg: dict, tracker=None, keep: dict | None = None
 ) -> tuple[dict[str, dict], dict]:
-    """-> ({video: metrics}, {video: {seconds, frames}}); records feed scripts/compare.py."""
+    """-> ({video: metrics}, {video: {seconds, frames}}); records feed scripts/compare.py.
+
+    keep: filled with {video: {frame: boxes}}, so that results can be reworked without a GPU.
+    """
     infer = cfg["infer"]
     preds, gts, records = {}, {}, {}
     seconds, n_run = 0.0, 0
@@ -45,6 +48,9 @@ def score_videos(
             preds[v.name].append(pred)
             gts[v.name].append(gt)
             record = frame_record(pred, gt, 0.25, infer["imgsz"] / max(image.shape[:2]))
+            if keep is not None:
+                top = pred[np.argsort(-pred[:, 4])][:20]
+                keep.setdefault(v.name, {})[i] = np.round(top, 4).tolist()
             frames.append(record | {"frame": i, "occluded": i in v.occluded})
         duration = len(frames) * infer["stride"] / v.fps()
         records[v.name] = {"seconds": duration, "frames": frames}

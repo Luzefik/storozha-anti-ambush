@@ -20,3 +20,31 @@ y26s-freeze-before: {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10,
 rfdetr-m:           {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960}
 dfine-s:            {arch: hf, weights: ustc-community/dfine-small-coco, augment: base, imgsz: 960}
 frcnn-r50:          {arch: fasterrcnn, weights: coco, augment: base, imgsz: 960}
+
+# Round 2 (docs/plan.md). Each block changes one thing against the model named in its comment.
+# Stronger augmentation, against the model without -domain.
+rfdetr-m-domain:    {arch: hf, weights: Roboflow/rf-detr-medium, augment: domain, imgsz: 960}
+dfine-s-domain:     {arch: hf, weights: ustc-community/dfine-small-coco, augment: domain, imgsz: 960}
+frcnn-r50-domain:   {arch: fasterrcnn, weights: coco, augment: domain, imgsz: 960}
+# Frames with false alarms, against rfdetr-m. -random: equally many random frames (control).
+rfdetr-m-hard:      {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, hard: {from: rfdetr-m, per_video: 40, min_score: 0.05}}
+rfdetr-m-random:    {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, hard: {from: rfdetr-m, per_video: 40, min_score: 0.05, control: true}}
+# Training set, against y26s-freeze-domain.
+y26s-fd-balance:    {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, balance: 80}
+y26s-fd-paste:      {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, paste: 400}
+y26s-fd-tiles:      {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, tiles: 400}
+y26s-fd-hard:       {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, hard: {from: y26s-freeze-domain, per_video: 40, min_score: 0.05}}
+# Same, against rfdetr-m.
+rfdetr-m-balance:   {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, balance: 80}
+rfdetr-m-paste:     {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, paste: 400}
+# Several models as one; nothing is trained.
+ens-rfdetr-y26s:    {arch: ensemble, members: [rfdetr-m, y26s-freeze-domain]}
+ens-frcnn-y26s:     {arch: ensemble, members: [frcnn-r50, y26s-freeze-domain]}
+ens-rfdetr-frcnn:   {arch: ensemble, members: [rfdetr-m, frcnn-r50]}
+ens-3:              {arch: ensemble, members: [rfdetr-m, frcnn-r50, y26s-freeze-domain]}
+ens-4:              {arch: ensemble, members: [rfdetr-m, dfine-s, frcnn-r50, y26s-freeze-domain]}
+# Second seed: how much of a difference is luck.
+y26s-freeze-s2:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, seed: 43}
+y26s-freeze-domain-s2: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, seed: 43}
+y26s-freeze-before-s2: {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, data: zfpv, seed: 43}
+rfdetr-m-s2:           {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, seed: 43}
