@@ -26,56 +26,76 @@ practical, and does IR help. Full proposal:
 
 ## Data
 
-Z-FPV-v1: 20 videos, 7196 frames, one class, COCO boxes from CVAT. Gated,
-**research-use-only**: nothing derived from the frames is ever committed. Split by
-video. Data card, licence terms, split table, checksums: [`data/README.md`](data/README.md).
+- **Z-FPV-v1:** 20 videos, 7196 frames, one class, COCO boxes from CVAT. It is gated and
+  **research-use-only**: nothing derived from the frames is ever committed.
+- **Our own videos:** `vid1` to `vid10`, 9 of them annotated.
+- **Split by video.** 25 videos are used for cross-validation. 4 Z-FPV-v1 videos are kept
+  for a single final test.
+
+Data card, licence terms, split table and checksums: [`data/README.md`](data/README.md).
 
 ## Approach
 
 1. **Audit** of Z-FPV-v1 (`results/audit/`): box sizes, day/night, empty frames, colour per
-   video. Key finding: median box ~41 px on train but ~8.5 px on val and ~17 px on test.
-2. **Baselines** with Ultralytics on Colab GPU: YOLO26n at 640 and 1280, RT-DETR-l at 640.
-3. **Cross-validation by video** (4 folds over train+val, test untouched), because with
-   20 videos one val split of 4 videos is too noisy to rank models.
-4. Next: error analysis per video and day/night with the shared evaluator, then dataset
-   expansion (OSINT) and before/after comparison on the same test videos.
+   video. Boxes are small: the median is ~41 px on train, ~8.5 px on val and ~17 px on test.
+2. **Shared evaluator** for every model library.
+   - Main number: recall at **2 false alarms per minute**. Consecutive frames with a false
+     box count as one alarm, and boxes match at IoU 0.25.
+   - Also reported: AP@0.5, AP@0.25 and track recall.
+   - Intervals come from a bootstrap over videos.
+3. **Cross-validation by video:** 4 folds, fixed epochs, last weights, leaders repeated over
+   seeds. The first single-split runs (EXP-001 to EXP-004) showed that one split is too
+   noisy to rank models.
+4. **Twelve detectors and two rounds of changes:** YOLO26/11/v8, RF-DETR-M, D-FINE-S,
+   Faster R-CNN, plus augmentation, balancing, pasted drones, tiles, SAHI, a tracker and
+   ensembles.
+5. **Effect of our videos:** the same recipes trained with and without them, compared per
+   video.
+6. **One final test**, pre-registered in `config/final.yaml`.
 
 ## Results
 
-> **Provisional.** Numbers come from Ultralytics' own validation (val split, or val folds),
-> not yet from the shared evaluator (`src/zfpv/eval/metrics.py` is still a stub). The test
-> videos have not been used. Details and per-run tables:
-> [`results/experiments.md`](results/experiments.md), [`results/tables/`](results/tables/),
-> [`results/metrics/`](results/metrics/).
+Full report: **[`docs/report.md`](docs/report.md)**. Every run, including the failed ones:
+[`results/experiments.md`](results/experiments.md).
 
-`best` is the epoch kept as `best.pt` (picked on the same val set, so optimistic);
-`last10` is the mean over the last 10 epochs, which is what the model sustains.
+**Cross-validation** (25 videos). The full table, with breakdowns by size, occlusion and
+video, is in [`results/comparison-cv.md`](results/comparison-cv.md).
 
-| exp | model, input | indep. runs | best mAP50 | **last10 mAP50** | last10 mAP50-95 | min/epoch |
-|---|---|---|---|---|---|---|
-| EXP-001 | YOLO26n, 640 | 3 | 0.50 ± 0.04 | **0.16 ± 0.06** | 0.06 ± 0.03 | 1.9 |
-| EXP-002 | RT-DETR-l, 640 | 2 | 0.48 ± 0.02 | **0.22 ± 0.01** | 0.09 ± 0.00 | 10.6 |
-| EXP-003 | YOLO26n, 1280 | 3 | 0.51 ± 0.06 | **0.24 ± 0.03** | 0.10 ± 0.02 | 2.9 |
-| EXP-004 | YOLO11s, 640, 4-fold CV | 4 folds | 0.52 ± 0.15 | **0.33 ± 0.08** | 0.19 ± 0.05 | 0.9 |
+| model | seeds | recall at 2 FA/min | mAP@0.5 | AP@0.25 | ms / frame |
+|---|---|---|---|---|---|
+| YOLO26s, frozen backbone | 3 | 0.268 | 0.40 | 0.47 | ~10 |
+| YOLO26s + stronger augmentation | 3 | 0.324 | 0.44 | 0.52 | ~10 |
+| RF-DETR-M | 2 | 0.118 | 0.53 | 0.63 | ~25 |
+| Faster R-CNN R50 | 1 | 0.298 | 0.49 | 0.59 | ~37 |
+| **ensemble RF-DETR-M + YOLO26s** | 2 | **0.334** | **0.55** | **0.65** | ~40 |
 
-![Peak vs sustained mAP](results/figures/exp_best_vs_last10.png)
-![CV folds](results/figures/cv_yolo11s_640_folds.png)
+**Final test**, run once on `video-10`, `video-14`, `video-23` and `video-24`. Each row is a
+mean over 2 seeds; details in [`results/final-test.md`](results/final-test.md).
 
-What we can say so far:
+| ensemble trained on | recall at threshold 0.513 | false alarms / min | mAP@0.5 | AP@0.25 |
+|---|---|---|---|---|
+| all non-test videos | 0.166 | 0.00 | 0.653 | 0.713 |
+| Z-FPV-v1 only | 0.279 | 0.00 | 0.699 | 0.735 |
 
-- **The val metric is very noisy** (±0.2 mAP between neighbouring epochs) and every run
-  peaks early (epoch 1–15), then early-stops: the models overfit the train videos.
-- **1280 beats 640** on the sustained metric (0.24 vs 0.16) at ~1.5× the time per epoch,
-  consistent with the small-object finding of the audit.
-- **RT-DETR-l is not better than YOLO26n** and is 5–6× slower to train; not a good fit for
-  an on-board GPU either.
-- **The choice of held-out videos matters more than the choice of model**: across CV folds
-  mAP50 ranges from 0.33 to 0.73. From now on every comparison runs on the same 4 folds.
+![CV comparison](results/figures/comparison-cv.png)
 
-Planned experiments (EXP-005 … EXP-012) are listed at the end of
-[`results/experiments.md`](results/experiments.md): 640 vs 1280 under CV, scale
-augmentation, a P2 small-object head, a fair-sized transformer (RF-DETR-S / RT-DETR-R18),
-Faster R-CNN as a two-stage reference, SAHI tiling, and finally the shared evaluator on test.
+Findings:
+
+- **The detector transfers to unseen videos:** mAP@0.5 is 0.65 to 0.70 on the test,
+  against 0.55 in cross-validation.
+- **The alarm threshold carried over from cross-validation is too strict on the test.**
+  It gave no false alarms there, but recall was only 0.17 to 0.28. The threshold should be
+  set per camera, on footage of that scene without drones.
+- **Our videos did not help yet** ([`results/video-impact.md`](results/video-impact.md)).
+  - For the ensemble, recall moved by -0.046 [-0.079, -0.013] on Z-FPV-v1 videos and by
+    -0.031 [-0.056, -0.009] on our own.
+  - Likely causes: unannotated drones, a different box convention on close-ups (median IoU
+    of matched boxes 0.43 against 0.81), and only 8 very different videos.
+- **Small and occluded drones are the open problem.**
+  - Drones under 16 px: recall 0.09. Drones of 96 px or more: 0.48.
+  - Occluded drones: 0.01.
+- **A second seed moves recall by up to 0.075.** Only effects that survive repetition are
+  kept.
 
 ## Quick start
 
@@ -107,20 +127,30 @@ record and does not run locally.
 ## Repository structure
 
 ```
-src/zfpv/data/      frames, coco_to_yolo, split, audit, tiling
+src/zfpv/data/      frames, coco_to_yolo, split, folds, audit, tiling, extra (hard frames, pasted drones)
 src/zfpv/train/     augmentation presets, shared-GPU guard
-src/zfpv/eval/      Detector interface (one adapter per model library) + shared evaluator
+src/zfpv/eval/      Detector interface (one adapter per library), shared evaluator, operating
+                    point, ensemble, tracker, SAHI
 scripts/            download_data.py, prepare_data.py, cross_validate.py, train.py, evaluate.py: thin CLIs over src/
 config/             default.yaml + splits/video_split_manifest.csv (the split is config)
 notebooks/          NN-topic-initials.ipynb, one owner each (see notebooks/README.md)
-results/            experiments.md, metrics/*.json, figures/ (committed, small)
+results/            experiments.md, comparison-cv.md, video-impact.md, final-test.md,
+                    metrics/*.json, figures/ (committed, small)
 data/               gitignored except data card + checksums
 models/             gitignored; weights stay private (see models/README.md)
 tests/              leakage guards and conversion tests (no gated data needed)
-docs/               proposal, poster, slides, CONTRIBUTING.md
+docs/               report.md, plan.md, proposal, poster, slides, CONTRIBUTING.md
 ```
 
 ## Reproducibility
+
+- **Setup:** splits and folds come from the config, seeds are fixed (42, 43, 44), and every
+  run records its training videos in `run.json`.
+- **Commands:**
+  - `bash scripts/night.sh start` retrains everything in `config/queue.txt`;
+  - `scripts/compare.py`, `scripts/video_impact.py` and `scripts/final_report.py` rebuild
+    the tables from saved predictions, without a GPU.
+- **Hardware:** one RTX 5090 Laptop (24 GB).
 
 
 ## AI usage
