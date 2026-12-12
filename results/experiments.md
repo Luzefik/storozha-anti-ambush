@@ -166,6 +166,58 @@ Same structure as an `exp:` commit body.
   confident "false alarms" are drones nobody annotated (`video-2` frames 1055 to 1450), see
   `runs/label-check/`.
 
+### EXP-016: effect of our own videos, paired with Z-FPV-v1-only runs (2026-12-12)
+
+- **Hypothesis:** adding our 9 videos to training helps on both old and new footage.
+- **Setup:** the same recipes trained without our videos (`*-before`), same folds, 2 seeds
+  each; paired difference per video, 95% bootstrap interval over videos; `vid2` left out
+  (same footage as `video-17`). Full table: `results/video-impact.md`.
+- **Result** (with minus without, recall at 2 false alarms per minute):
+
+  | model | old videos (n=16) | our videos (n=8) |
+  |---|---|---|
+  | YOLO26s | -0.053 [-0.108, -0.001] | +0.053 [-0.015, +0.171] |
+  | YOLO26s + augmentation | +0.039 [-0.001, +0.093] | +0.003 [-0.021, +0.030] |
+  | RF-DETR-M | +0.009 [-0.051, +0.076] | -0.011 [-0.033, +0.000] |
+  | ensemble | -0.046 [-0.079, -0.013] | -0.031 [-0.056, -0.009] |
+
+  AP@0.5 and AP@0.25 differences all have intervals containing 0.
+- **Conclusion:** no evidence that our videos help; for the ensemble they slightly lower
+  recall on both domains. Likely causes: incomplete labels (`video-2`, `video-7`,
+  `video-22`), a different box convention on close-ups (our boxes include propellers and
+  arms: median IoU of matched boxes 0.43 on our videos against 0.81 on Z-FPV-v1, no time
+  shift), and only 8 very different videos (on-screen interface, top views, close-ups).
+  AP@0.5 understates our videos; IoU 0.25 metrics fit them better. Repeat after the labels
+  are fixed.
+
+### EXP-017: final test, run once (2026-12-12)
+
+- **Hypothesis:** the ensemble chosen on cross-validation (EXP-015) holds up on the unseen
+  test videos at the pre-registered threshold.
+- **Setup:** `config/final.yaml`, fixed before the test: RF-DETR-M + YOLO26s with
+  augmentation, trained on every non-test video (`scripts/train.py`), seeds 42 and 43,
+  threshold 0.513; compared with the same recipe trained on Z-FPV-v1 only. Test videos
+  `video-10`, `video-14`, `video-23`, `video-24`: 54 s, 140 scored frames with a drone.
+  Full table: `results/final-test.md` (`scripts/final_report.py`).
+- **Result** (means over seeds and videos):
+
+  | model | recall at 0.513 | per seed | false alarms / min | mAP@0.5 | AP@0.25 |
+  |---|---|---|---|---|---|
+  | with our videos | 0.166 | 0.213 / 0.118 | 0.00 | 0.653 | 0.713 |
+  | with our videos, tracker | 0.159 | 0.243 / 0.075 | 0.00 | 0.661 | 0.721 |
+  | Z-FPV-v1 only | 0.279 | 0.098 / 0.459 | 0.00 | 0.699 | 0.735 |
+  | Z-FPV-v1 only, tracker | 0.281 | 0.120 / 0.441 | 0.00 | 0.693 | 0.732 |
+
+- **Conclusion:** mAP@0.5 0.65 to 0.70 on the test, higher than in cross-validation (0.55),
+  so the detector itself transfers. The threshold from cross-validation is too strict here:
+  no false alarm at all, and recall only 0.17 to 0.28. Recall at this threshold is unstable
+  (0.10 against 0.46 between two seeds of the same recipe), because many drone scores sit
+  just around it. The test is under a minute of video, so one false alarm is already about
+  1 per minute, and the two recipes cannot be told apart on it. Not part of the protocol,
+  looked at after the test: at threshold 0.3 the first ensemble finds 0.58 of drones with
+  about 3 false alarms per minute. A threshold should be set per camera on footage without
+  drones, not carried over from other videos.
+
 ## Planned
 
 All on the EXP-004 folds, same seed and epochs, compared on `last10` mean ± std.
