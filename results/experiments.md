@@ -127,6 +127,45 @@ Same structure as an `exp:` commit body.
   to EXP-010 cannot be ranked. `freeze=10` held its score best (last10 mAP50 0.39 against
   0.12 to 0.26) and becomes the default.
 
+### EXP-014: twelve detectors, cross-validated by video (2026-12-10 … 12-11)
+
+- **Hypothesis:** a fair comparison (same folds, fixed epochs, shared evaluator) ranks the
+  architectures; adding our own videos to training helps.
+- **Setup:** `scripts/cross_validate.py`, 4 folds over 25 videos (`vid2` with `video-17`),
+  test videos untouched. YOLO 30 epochs at 1280, torch models 15 epochs at 960, seed 42,
+  RTX 5090 laptop. Main number: recall at 2 false alarms per minute (threshold pooled over
+  videos), then mAP@0.5. Full table: `results/comparison-cv.md`.
+- **Result:** RF-DETR-M has the best mAP@0.5 (0.525) and F1 but recall 0.119; YOLO26s with
+  stronger augmentation the best recall (0.348). Drones under 32 px are almost never found.
+- **Conclusion:** RF-DETR loses recall only on two videos: `vid7` (an antenna) and `vid3`
+  (boxes over the whole frame). Without them its recall would be 0.50, so its false alarms
+  are few but confident.
+
+### EXP-015: second round, ensembles and training-set changes (2026-12-11 … 12-12)
+
+- **Hypothesis:** ensembles, augmentation, balancing, pasted small drones and tiles raise
+  recall at a fixed false-alarm rate.
+- **Setup:** as EXP-014, one change per run (`config/experiments.yaml`, `docs/plan.md`).
+  Leaders repeated with seeds 43 and 44; numbers below are means over seeds.
+- **Result** (recall at 2 false alarms per minute, mAP@0.5; paired 95% interval over videos):
+
+  | change | seeds | recall | mAP@0.5 |
+  |---|---|---|---|
+  | YOLO26s + augmentation vs without | 3 | +0.056 [+0.015, +0.103] | +0.042 [0.000, +0.088] |
+  | ensemble RF-DETR + YOLO26s vs YOLO26s + augmentation | 2 | +0.009 [-0.033, +0.050] | **+0.105 [+0.052, +0.163]** |
+  | RF-DETR + pasted drones vs RF-DETR | 2 | +0.032 [-0.005, +0.076] | +0.022 [-0.021, +0.063] |
+  | RF-DETR + pasted drones + augmentation vs RF-DETR | 1 | +0.045 [+0.002, +0.099] | +0.009 |
+  | YOLO26s trained with vs without our videos | 2 to 3 | +0.002 [-0.048, +0.060] | -0.043 [-0.099, +0.014] |
+  | YOLO26s + pasted drones | 1 | 0.034 (collapse) | -0.011 |
+  | balance, tiles, augmentation for D-FINE / Faster R-CNN | 1 | no gain, or worse | no gain |
+
+- **Conclusion:** a second seed alone moved recall by up to 0.075, as much as most single-run
+  effects, so only effects that survive repetition count. The ensemble RF-DETR + YOLO26s is
+  the best candidate (recall 0.334, mAP@0.5 0.550, about 40 ms per frame). Pasted drones
+  make YOLO fire on on-screen interface marks (`video-15`). Hard frames are on hold: many
+  confident "false alarms" are drones nobody annotated (`video-2` frames 1055 to 1450), see
+  `runs/label-check/`.
+
 ## Planned
 
 All on the EXP-004 folds, same seed and epochs, compared on `last10` mean ± std.
