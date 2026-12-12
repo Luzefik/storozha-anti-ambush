@@ -36,7 +36,7 @@ case "${1:-}" in
     if flock -n runs/night.lock true; then echo "not running"; else echo "running"; fi
     grep -a "^===" "$LOG" 2> /dev/null | tail -n 5
     tail -c 300 "$LOG" 2> /dev/null | tr '\r' '\n' | tail -n 2
-    queue | while read -r e _; do
+    queue | grep -v "^final" | while read -r e _; do
       echo "$e: $(find runs/local -path "runs/local/$e-fold*/scores.json" 2> /dev/null | wc -l) folds done"
     done
     exit ;;
@@ -103,6 +103,10 @@ run() { # run a command, stop it when the laptop goes to battery
 }
 
 experiment() {
+  if [[ $1 == final ]]; then # train on every video but test
+    run scripts/train.py "$2" "${OVERRIDE[@]}"
+    return
+  fi
   run scripts/cross_validate.py "$1" "${OVERRIDE[@]}" || return
   run scripts/cross_validate.py "$1" --track "${OVERRIDE[@]}" || return
   # SAHI takes about 9x longer to score, so only for the baseline
@@ -116,12 +120,12 @@ declare -A seen
 next() { # first line of the queue that this run has not tried
   local e o
   while read -r e o; do
-    [[ -z ${seen[$e]:-} ]] && { exp=$e option=$o; return 0; }
+    [[ -z ${seen[$e $o]:-} ]] && { exp=$e option=$o; return 0; }
   done < <(queue)
   return 1
 }
 while next; do
-  seen[$exp]=1
+  seen[$exp $option]=1
   tries=3
   [[ "$1" == --smoke ]] && tries=1
   while ((tries > 0)); do

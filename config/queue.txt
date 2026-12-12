@@ -1,27 +1,17 @@
 # What scripts/night.sh trains, top to bottom. Finished work is skipped. "sahi": also score on tiles.
-ens-rfdetr-y26s
-ens-frcnn-y26s
-ens-rfdetr-frcnn
-ens-3
-ens-4
-rfdetr-m-domain
-frcnn-r50-domain
-# on hold, many "false alarms" are drones nobody annotated: rfdetr-m-hard
-y26s-fd-balance
-y26s-fd-paste
-y26s-fd-tiles sahi
-# on hold, many "false alarms" are drones nobody annotated: y26s-fd-hard
-# on hold, many "false alarms" are drones nobody annotated: rfdetr-m-random
-rfdetr-m-paste
-rfdetr-m-balance
-dfine-s-domain
-y26s-freeze-domain-s2
-y26s-freeze-s2
-y26s-freeze-before-s2
-rfdetr-m-s2
-ens-rfdetr-y26s-s2
-ens-paste-y26s
-rfdetr-m-paste-s2
-y26s-freeze-domain-s3
-y26s-freeze-s3
-rfdetr-m-paste-domain
+# "final <experiment>": train on every video but test (scripts/train.py).
+# Earlier rounds are finished: docs/plan.md, results/experiments.md.
+final rfdetr-m
+final y26s-freeze-domain
+final rfdetr-m-before
+final y26s-fd-before
+final rfdetr-m-s2
+final y26s-freeze-domain-s2
+final rfdetr-m-before-s2
+final y26s-fd-before-s2
+rfdetr-m-before
+y26s-fd-before
+ens-before
+rfdetr-m-before-s2
+y26s-fd-before-s2
+ens-before-s2

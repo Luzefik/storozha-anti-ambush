@@ -55,3 +55,10 @@ y26s-freeze-domain-s3: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze
 y26s-freeze-s3:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, seed: 44}
 ens-rfdetr-y26s-s2:    {arch: ensemble, members: [rfdetr-m-s2, y26s-freeze-domain-s2]}
 ens-paste-y26s:        {arch: ensemble, members: [rfdetr-m-paste, y26s-freeze-domain]}
+# Does training on our own videos help? The final recipe without them (data: zfpv).
+rfdetr-m-before:       {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, data: zfpv}
+rfdetr-m-before-s2:    {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, data: zfpv, seed: 43}
+y26s-fd-before:        {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, data: zfpv}
+y26s-fd-before-s2:     {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, data: zfpv, seed: 43}
+ens-before:            {arch: ensemble, members: [rfdetr-m-before, y26s-fd-before]}
+ens-before-s2:         {arch: ensemble, members: [rfdetr-m-before-s2, y26s-fd-before-s2]}
