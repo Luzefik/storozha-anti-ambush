@@ -78,18 +78,20 @@ Full table, per size, per occlusion and per video: [`results/comparison-cv.md`](
 | D-FINE-S | 1 | 0.214 | 0.50 | 0.60 | ~27 |
 | Faster R-CNN R50 | 1 | 0.298 | 0.49 | 0.59 | ~37 |
 | **ensemble RF-DETR-M + YOLO26s (aug.)** | 2 | **0.334** | **0.55** | **0.65** | ~40 |
+| same ensemble, trained on Z-FPV-v1 only | 2 | 0.378 | 0.56 | 0.66 | ~40 |
 
 ![CV comparison](../results/figures/comparison-cv.png)
 
 Findings:
 
 1. **The ensemble is the best overall.** It keeps the recall of YOLO26s and adds the box
-   quality of RF-DETR: mAP@0.5 +0.105 [+0.052, +0.163] over YOLO26s alone (paired).
+   quality of RF-DETR: mAP@0.5 +0.105 [+0.052, +0.163] over YOLO26s alone (paired). The
+   same ensemble trained without our videos scores slightly higher (Section 5).
 2. **RF-DETR alone has good boxes but low recall at a fixed false-alarm rate.** Almost all
    of its confident false alarms come from two videos: an antenna (`vid7`) and boxes over
    the whole frame (`vid3`).
 3. **Stronger augmentation helps YOLO26s:** +0.056 [+0.015, +0.103] recall over 3 seeds.
-   Balancing, tiles, SAHI and pasted drones gave no repeatable gain. Pasted drones even
+   Balancing, tiles, SAHI and pasted drones gave no clear gain; most were single runs. Pasted drones even
    made YOLO26s fire on on-screen interface marks.
 4. **Seeds matter.** A second seed moved recall by up to 0.075, as much as most single-run
    effects. Only effects that survived repetition are kept.
@@ -104,6 +106,23 @@ Findings:
 
    Small and partly hidden drones, the realistic case for a waiter drone, are the open
    problem.
+
+### Compared with the midterm
+
+The midterm metrics differ from the ones above, so read the comparison as direction, not
+as an exact gain. At the midterm, mAP50 came from Ultralytics and pooled the frames of the
+val split. Now, AP@0.5 is averaged per video, and each video is scored by a model that
+never saw it. On the same 4 videos (`video-20`, `video-6`, `video-18`, `video-8`):
+
+| | model | mAP@0.5 |
+|---|---|---|
+| midterm | YOLO26n 1280, mean of the last 10 epochs | 0.24 |
+| midterm | RT-DETR-l 640, mean of the last 10 epochs | 0.22 |
+| now | YOLO26s + augmentation, 3 seeds | 0.54 |
+| now | ensemble RF-DETR-M + YOLO26s, 2 seeds | 0.69 |
+
+The midterm cross-validation used YOLO11s at 640 and reached a mean mAP50 of 0.33 over its
+folds. Now the ensemble reaches 0.75 on the same 16 Z-FPV-v1 videos.
 
 ## 5. Effect of our own videos (main question)
 
@@ -150,22 +169,25 @@ Results are in EXP-017 and [`results/final-test.md`](../results/final-test.md).
 
 The tracker changes little. Each row is a mean over 2 seeds.
 
-- **The detector transfers.** mAP@0.5 on the test is 0.65 to 0.70, above the
-  cross-validation value of 0.55.
+- **The detector transfers.** On the test, mAP@0.5 is 0.65 to 0.70. In cross-validation
+  the same ensemble scores 0.75 on the 16 Z-FPV-v1 videos, the comparable figure because
+  every test video is from Z-FPV-v1. Unseen videos cost only a little.
 - **The carried-over threshold is too strict.** On the test it gave no false alarm at all,
   and found only 17 to 28% of the drones. We looked at other thresholds only after the
   test, so this is outside the protocol: at a threshold of 0.3 the first ensemble finds 58%
   of the drones with about 3 false alarms per minute. A threshold should be set per camera,
   on footage of that scene without drones.
-- **The test is too small to rank the two recipes.** It has 54 s of video and 140 scored
+- **The test is too small to rank the two recipes.** It has 54 s of video and 139 scored
   frames with a drone, so a single false alarm already counts as about 1 per minute. Recall
   at the threshold also differed between two seeds of one recipe: 0.10 against 0.46.
 
 ## 7. Conclusions
 
 1. Under fair, video-level evaluation, an **ensemble of RF-DETR-M and YOLO26s** is the best
-   detector we found: mAP@0.5 0.55 in cross-validation and 0.65 to 0.70 on the unseen
-   test videos, at about 40 ms per frame.
+   detector we found, at about 40 ms per frame. Its mAP@0.5 is:
+   - 0.55 in cross-validation over all 25 videos;
+   - 0.75 in cross-validation on the 16 Z-FPV-v1 videos;
+   - 0.65 to 0.70 on the unseen test videos.
 2. **Adding our videos did not help yet.** The cause is label quality and consistency, not
    evidence against expanding the data.
 3. Drones that are **small (under 16 px) or occluded** are almost never found.

@@ -82,7 +82,9 @@ mean over 2 seeds; details in [`results/final-test.md`](results/final-test.md).
 Findings:
 
 - **The detector transfers to unseen videos:** mAP@0.5 is 0.65 to 0.70 on the test,
-  against 0.55 in cross-validation.
+  against 0.75 in cross-validation on the same kind of footage (Z-FPV-v1 videos).
+- **Since the midterm**, mAP@0.5 on the same 4 val videos rose from 0.24 to 0.69.
+  The metric computation changed too, so this shows direction, not an exact gain.
 - **The alarm threshold carried over from cross-validation is too strict on the test.**
   It gave no false alarms there, but recall was only 0.17 to 0.28. The threshold should be
   set per camera, on footage of that scene without drones.

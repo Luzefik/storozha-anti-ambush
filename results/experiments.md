@@ -197,7 +197,7 @@ Same structure as an `exp:` commit body.
 - **Setup:** `config/final.yaml`, fixed before the test: RF-DETR-M + YOLO26s with
   augmentation, trained on every non-test video (`scripts/train.py`), seeds 42 and 43,
   threshold 0.513; compared with the same recipe trained on Z-FPV-v1 only. Test videos
-  `video-10`, `video-14`, `video-23`, `video-24`: 54 s, 140 scored frames with a drone.
+  `video-10`, `video-14`, `video-23`, `video-24`: 54 s, 139 scored frames with a drone.
   Full table: `results/final-test.md` (`scripts/final_report.py`).
 - **Result** (means over seeds and videos):
 
@@ -208,8 +208,9 @@ Same structure as an `exp:` commit body.
   | Z-FPV-v1 only | 0.279 | 0.098 / 0.459 | 0.00 | 0.699 | 0.735 |
   | Z-FPV-v1 only, tracker | 0.281 | 0.120 / 0.441 | 0.00 | 0.693 | 0.732 |
 
-- **Conclusion:** mAP@0.5 0.65 to 0.70 on the test, higher than in cross-validation (0.55),
-  so the detector itself transfers. The threshold from cross-validation is too strict here:
+- **Conclusion:** the detector itself transfers. mAP@0.5 is 0.65 to 0.70 on the test,
+  against 0.75 in cross-validation on the 16 Z-FPV-v1 videos, the comparable figure because
+  the test videos are all Z-FPV-v1. The 0.55 over all 25 videos includes our harder ones. The threshold from cross-validation is too strict here:
   no false alarm at all, and recall only 0.17 to 0.28. Recall at this threshold is unstable
   (0.10 against 0.46 between two seeds of the same recipe), because many drone scores sit
   just around it. The test is under a minute of video, so one false alarm is already about
