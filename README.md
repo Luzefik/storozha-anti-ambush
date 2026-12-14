@@ -1,122 +1,270 @@
-# storozha-anti-ambush
-
-Vision-based detection of grounded "waiter" FPV drones (*ждуни*) from a ground camera,
-in hard conditions: night, small objects, motion blur, partial occlusion.
-
-UCU, course "Artificial Intelligence", semester project, 2026. Built from
-[`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template).
+# Сторожа: виявлення FPV-дронів-«ждунів» з наземної камери
 
 ![lint](https://github.com/Luzefik/storozha-anti-ambush/actions/workflows/lint.yml/badge.svg)
 
-## Team
+Детектор приземлених FPV-дронів-«ждунів» на відео з наземної камери (UGV, екіпаж техніки)
+у складних умовах: ніч, малі об'єкти, розмиття від руху, часткова оклюзія.
 
+Семестровий проєкт курсу «Штучний інтелект», УКУ, Факультет прикладних наук, 2026.
+Пропозиція проєкту: [`docs/proposal/`](docs/proposal/).
 
-## Problem and motivation
+## Команда
 
-Grounded FPV drones fly to a spot, land, and wait for a target with minimal power draw.
-They are motionless, often camouflaged, low-contrast, and many are fibre-optic
-controlled, so electronic warfare does not see them: visual observation is often the
-only channel before the attack. Given a frame from a ground camera, decide whether a
-grounded drone is present and return its bounding box.
+- **Андрій Кульбаба** ([@Luzefik](https://github.com/Luzefik))
+- **Олександр Лиханський** ([@Cossack223](https://github.com/Cossack223))
 
-**Main question:** does targeted expansion of the dataset improve detection on unseen
-videos and at night? Secondary: is RGB enough at night, what detection distance is
-practical, and does IR help. Full proposal:
-[`docs/proposal/`](docs/proposal/).
+Розподіл роботи: див. [Contribution statement](#contribution-statement).
 
-## Data
+## Проблема та мотивація
 
-Z-FPV-v1: 20 videos, 7196 frames, one class, COCO boxes from CVAT. Gated,
-**research-use-only**: nothing derived from the frames is ever committed. Split by
-video. Data card, licence terms, split table, checksums: [`data/README.md`](data/README.md).
+Приземлений FPV-дрон-«ждун» прилітає в точку, сідає і чекає на ціль з мінімальним
+енергоспоживанням. Він нерухомий, часто замаскований і має слабкий контраст із фоном, а
+значна частина таких дронів керується оптоволокном, тому засоби РЕБ їх не бачать. Візуальне
+спостереження часто лишається єдиним каналом виявлення до атаки. Готових рішень немає:
+відкриті anti-UAV бенчмарки описують ракурс «земля–повітря», де ціль рухається на тлі неба.
 
-## Approach
+| | |
+|---|---|
+| **Вхід** | кадр (або послідовність кадрів) з наземної камери |
+| **Вихід** | чи є в кадрі приземлений дрон, і його bounding box з оцінкою впевненості |
+| **Головне питання** | чи покращує цілеспрямоване розширення датасету якість виявлення на **невиданих відео** та вночі? |
 
-1. **Audit** of Z-FPV-v1 (`results/audit/`): box sizes, day/night, empty frames, colour per
-   video. Key finding: median box ~41 px on train but ~8.5 px on val and ~17 px on test.
-2. **Baselines** with Ultralytics on Colab GPU: YOLO26n at 640 and 1280, RT-DETR-l at 640.
-3. **Cross-validation by video** (4 folds over train+val, test untouched), because with
-   20 videos one val split of 4 videos is too noisy to rank models.
-4. Next: error analysis per video and day/night with the shared evaluator, then dataset
-   expansion (OSINT) and before/after comparison on the same test videos.
+Ціна помилки несиметрична: пропуск цілі загрожує життю, а забагато хибних тривог руйнує
+довіру екіпажу. Тому, крім mAP, ми порівнюємо моделі за recall при однаковій кількості хибних
+тривог за хвилину відео.
 
-## Results
+## Дані
 
-> **Provisional.** Numbers come from Ultralytics' own validation (val split, or val folds),
-> not yet from the shared evaluator (`src/zfpv/eval/metrics.py` is still a stub). The test
-> videos have not been used. Details and per-run tables:
-> [`results/experiments.md`](results/experiments.md), [`results/tables/`](results/tables/),
-> [`results/metrics/`](results/metrics/).
+| Джерело | Обсяг | Ліцензія | Роль |
+|---|---|---|---|
+| [Z-FPV-v1](https://huggingface.co/datasets/ucu-autonomous-ugv/Z-FPV-v1) (UCU Autonomous UGV Club) | 20 відео, 7196 кадрів, 1 клас | research-use-only, gated | основний датасет |
+| Власно розмічені відео `vid1`…`vid10` | 10 відео | TODO: джерело й умови | розширення датасету + перевірка на невиданих відео |
 
-`best` is the epoch kept as `best.pt` (picked on the same val set, so optimistic);
-`last10` is the mean over the last 10 epochs, which is what the model sustains.
+- **Розбиття тільки за відео**, ніколи за кадрами: сусідні кадри майже ідентичні, і спліт за
+  кадрами «зливає» тест у навчання. Спліт зафіксований у
+  [`config/splits/video_split_manifest.csv`](config/splits/video_split_manifest.csv) і
+  перевіряється тестами. Відео з однаковим матеріалом (`vid2` = `video-17`) завжди потрапляють
+  в один фолд.
+- Тест Z-FPV-v1: 4 відео (`video-10`, `video-23`, `video-14`, нічне `video-24`), 1391 кадр.
+  Під час вибору моделей не використовувався.
+- **Ні кадри, ні вирізки, ні зображення з рамками, ні ваги моделей не комітяться** (умови
+  датасету). Секрети (`HF_TOKEN`) лежать у `.env`, який у `.gitignore`.
 
-| exp | model, input | indep. runs | best mAP50 | **last10 mAP50** | last10 mAP50-95 | min/epoch |
-|---|---|---|---|---|---|---|
-| EXP-001 | YOLO26n, 640 | 3 | 0.50 ± 0.04 | **0.16 ± 0.06** | 0.06 ± 0.03 | 1.9 |
-| EXP-002 | RT-DETR-l, 640 | 2 | 0.48 ± 0.02 | **0.22 ± 0.01** | 0.09 ± 0.00 | 10.6 |
-| EXP-003 | YOLO26n, 1280 | 3 | 0.51 ± 0.06 | **0.24 ± 0.03** | 0.10 ± 0.02 | 2.9 |
-| EXP-004 | YOLO11s, 640, 4-fold CV | 4 folds | 0.52 ± 0.15 | **0.33 ± 0.08** | 0.19 ± 0.05 | 0.9 |
+Ліцензія, анотування, статистика сплітів, персональні дані та етичні ризики:
+[`data/README.md`](data/README.md).
 
-![Peak vs sustained mAP](results/figures/exp_best_vs_last10.png)
-![CV folds](results/figures/cv_yolo11s_640_folds.png)
+## Підхід
 
-What we can say so far:
-
-- **The val metric is very noisy** (±0.2 mAP between neighbouring epochs) and every run
-  peaks early (epoch 1–15), then early-stops: the models overfit the train videos.
-- **1280 beats 640** on the sustained metric (0.24 vs 0.16) at ~1.5× the time per epoch,
-  consistent with the small-object finding of the audit.
-- **RT-DETR-l is not better than YOLO26n** and is 5–6× slower to train; not a good fit for
-  an on-board GPU either.
-- **The choice of held-out videos matters more than the choice of model**: across CV folds
-  mAP50 ranges from 0.33 to 0.73. From now on every comparison runs on the same 4 folds.
-
-Planned experiments (EXP-005 … EXP-012) are listed at the end of
-[`results/experiments.md`](results/experiments.md): 640 vs 1280 under CV, scale
-augmentation, a P2 small-object head, a fair-sized transformer (RF-DETR-S / RT-DETR-R18),
-Faster R-CNN as a two-stage reference, SAHI tiling, and finally the shared evaluator on test.
-
-## Quick start
-
-Local (laptop, CPU: data pipeline, audit, evaluation):
-
-
-Training (Colab GPU): notebook [`notebooks/model-evaluations.ipynb`](notebooks/model-evaluations.ipynb);
-setup notes in [`notebooks/README.md`](notebooks/README.md#running-on-colab).
-
-## Repository structure
-
-```
-src/zfpv/data/      frames, coco_to_yolo, split, audit, tiling
-src/zfpv/eval/      Detector interface (one adapter per model library) + shared evaluator
-scripts/            download_data.py, prepare_data.py: thin CLIs over src/
-config/             default.yaml + splits/video_split_manifest.csv (the split is config)
-notebooks/          NN-topic-initials.ipynb, one owner each (see notebooks/README.md)
-results/            experiments.md, metrics/*.json, figures/ (committed, small)
-data/               gitignored except data card + checksums
-models/             gitignored; weights stay private (see models/README.md)
-tests/              leakage guards and conversion tests (no gated data needed)
-docs/               proposal, poster, slides, CONTRIBUTING.md
+```mermaid
+flowchart LR
+    A[Z-FPV-v1<br/>20 відео] --> C[Каталог відео<br/>src/zfpv/data/videos.py]
+    B[Власні відео<br/>vid1..vid10] --> C
+    C --> D[Аудит даних<br/>розміри рамок, день/ніч]
+    C --> E[4 фолди за відео<br/>src/zfpv/data/folds.py]
+    E --> F[Навчання<br/>YOLO / RF-DETR / D-FINE / Faster R-CNN]
+    F --> G[Інференс на цілих відео<br/>+ SAHI тайли, + трекер]
+    G --> H[Спільний evaluator<br/>AP, recall, хибні тривоги/хв]
+    H --> I[Порівняння моделей<br/>scripts/compare.py]
+    H --> J[Grad-CAM<br/>куди дивиться модель]
 ```
 
-## Reproducibility
+1. **Аудит Z-FPV-v1** (`src/zfpv/data/audit.py`, `results/audit/`, `results/figures/audit_*`).
+   Головна знахідка: медіанна рамка ~41 px у train, але ~8.5 px у val і ~17 px у test, тобто
+   дрони на валідації значно менші, ніж на навчанні.
+2. **Baseline на Colab** (EXP-001…004): YOLO26n @640/1280, RT-DETR-l, YOLO11s з
+   крос-валідацією за відео. Показали, що одного val-спліту з 4 відео замало, щоб ранжувати
+   моделі.
+3. **Перевірка на власних невиданих відео** (EXP-013): Colab-моделі майже не переносяться на
+   нові відео. Це підтвердило головну гіпотезу проєкту: вузьке місце в різноманітності даних,
+   а не в розмірі моделі.
+4. **Розширення датасету** власними відео `vid1`…`vid10` і повторне навчання всіх моделей на
+   однакових 4 фолдах за відео, на локальному GPU.
+5. **Порівняння за однаковим протоколом**: YOLO (n/s, `freeze=10`, P2-голова для малих
+   об'єктів), трансформери RF-DETR-M і D-FINE-S, двостадійний Faster R-CNN R50, а також
+   zero-shot Grounding DINO. Додатково SAHI (інференс по тайлах) і темпоральний трекер, який
+   знижує оцінку одно-кадровим хибним тривогам.
+6. **До/після**: `y26s-freeze-before` (тільки Z-FPV-v1) проти `y26s-freeze` (розширений
+   датасет), та сама модель і ті самі фолди. Це пряма відповідь на головне питання.
 
+Що зроблено командою, а що взято готовим: детектори та їхні претреновані ваги беруться з
+Ultralytics, Hugging Face і torchvision. Наше: аудит, каталог відео і розбиття за відео без
+витоків, власна розмітка відео, спільний evaluator з метрикою «recall при N хибних тривог за
+хвилину», трекер з компенсацією руху камери, SAHI-обгортка, відновлюване навчання та
+адаптер Grad-CAM для YOLO.
+
+Повний журнал експериментів (гіпотеза, налаштування, результат, висновок):
+[`results/experiments.md`](results/experiments.md). Список конфігурацій:
+[`config/experiments.yaml`](config/experiments.yaml).
+
+## Результати
+
+### 1. Baseline на Colab (Z-FPV-v1, val-відео)
+
+Числа з валідації Ultralytics. `best` вибирається на тих самих val-відео, тому завищений;
+`last10` (середнє за останні 10 епох) показує, що модель реально тримає.
+
+| exp | модель, вхід | запусків | best mAP50 | **last10 mAP50** | last10 mAP50-95 |
+|---|---|---|---|---|---|
+| EXP-001 | YOLO26n, 640 | 3 | 0.50 ± 0.04 | **0.16 ± 0.06** | 0.06 ± 0.03 |
+| EXP-002 | RT-DETR-l, 640 | 2 | 0.48 ± 0.02 | **0.22 ± 0.01** | 0.09 ± 0.00 |
+| EXP-003 | YOLO26n, 1280 | 3 | 0.51 ± 0.06 | **0.24 ± 0.03** | 0.10 ± 0.02 |
+| EXP-004 | YOLO11s, 640, 4 фолди | 4 | 0.52 ± 0.15 | **0.33 ± 0.08** | 0.19 ± 0.05 |
+
+![Пік проти стійкого mAP](results/figures/exp_best_vs_last10.png)
+
+- 1280 краще за 640 (0.24 проти 0.16 last10 mAP50) при ~1.5× часу на епоху, що узгоджується
+  з малими об'єктами з аудиту.
+- RT-DETR-l не кращий за YOLO26n і в 5–6 разів повільніший у навчанні.
+- Вибір відкладених відео важить більше, ніж вибір моделі: між фолдами mAP50 від 0.33 до 0.73.
+
+### 2. Colab-моделі на власних невиданих відео (EXP-013, негативний результат)
+
+Спільний evaluator, 1280 px, кожен 10-й кадр, середнє за 8 відео (`vid2` виключено, бо це
+той самий матеріал, що `video-17` з train). Recall і хибні тривоги при впевненості 0.25.
+
+| модель | AP@0.5 | AP@0.25 | recall | хибні тривоги |
+|---|---|---|---|---|
+| YOLO26n 1280, scale 0.9 | 0.001 | 0.005 | 0.020 | 0.234 |
+| YOLOv8s-P2 1280 | 0.029 | 0.045 | 0.050 | 0.560 |
+| YOLO26s 1280 | 0.012 | 0.034 | 0.042 | 0.139 |
+| YOLO26n 1280, freeze=10 | 0.032 | 0.062 | 0.100 | 0.311 |
+| YOLO11n 1280 | 0.004 | 0.123 | 0.106 | 0.034 |
+
+Кожна модель має 1.00 на `vid2` (який вона бачила) і майже нуль на решті: моделі
+запам'ятали навчальні відео. Звідси рішення розширювати датасет, а не збільшувати модель.
+Метрики: [`results/metrics/eval-new.json`](results/metrics/eval-new.json).
+
+### 3. Фінальне порівняння на розширеному датасеті
+
+> **TODO перед захистом:** вставити таблицю з `results/comparison-cv.md` після
+> `scripts/compare.py --videos cv --baseline y26s-freeze-before` (mean ± std за 4 фолдами:
+> AP@0.5, recall при 2 хибних тривогах/хв, день/ніч), фінальний тест на відео Z-FPV-v1 test
+> і рисунок з `results/figures/`. У репозиторії ще немає цих чисел.
+
+| модель | дані | AP@0.5 | recall @ 2 FA/хв | ніч recall |
+|---|---|---|---|---|
+| y26s-freeze-before | Z-FPV-v1 | TODO | TODO | TODO |
+| y26s-freeze | Z-FPV-v1 + власні | TODO | TODO | TODO |
+| rfdetr-m | Z-FPV-v1 + власні | TODO | TODO | TODO |
+| dfine-s | Z-FPV-v1 + власні | TODO | TODO | TODO |
+| frcnn-r50 | Z-FPV-v1 + власні | TODO | TODO | TODO |
+
+## Як запустити
+
+Потрібні Python 3.12, доступ до gated-датасету на Hugging Face (`HF_TOKEN` у файлі `.env`) і,
+для навчання, GPU з CUDA ≥ 12.8 (ми навчали на RTX 5090 Laptop, 24 GB). Оцінювання та тести
+працюють на CPU.
+
+```bash
+make setup                                   # .venv, залежності, pre-commit
+make data                                    # завантажити й перевірити Z-FPV-v1, підготувати кадри
+make test                                    # тести без доступу до даних
+```
+
+Навчання та оцінювання:
+
+```bash
+.venv/bin/python scripts/cross_validate.py --dry-run            # показати фолди
+.venv/bin/python scripts/cross_validate.py y26s-freeze          # CV за відео (GPU)
+.venv/bin/python scripts/train.py y26s-freeze                   # фінальна модель: усі відео, крім test
+.venv/bin/python scripts/evaluate.py WEIGHTS --videos test      # спільний evaluator
+.venv/bin/python scripts/evaluate.py WEIGHTS --videos new --sahi --track
+.venv/bin/python scripts/compare.py --videos cv --baseline y26s-freeze-before
+.venv/bin/python scripts/gradcam.py WEIGHTS --videos new        # зображення лишаються в runs/
+```
+
+Усі експерименти поспіль, з відновленням після перебою живлення (перерваний фолд
+продовжується з останньої повної епохи):
+
+```bash
+bash scripts/night.sh start      # також: status, stop, --smoke (репетиція на CPU)
+```
+
+### Відтворюваність
+
+- Усі шляхи, гіперпараметри і `seed: 42` в одному місці:
+  [`config/default.yaml`](config/default.yaml); перевизначення з CLI через `--override key=value`.
+- Ultralytics працює в детермінованому режимі (за замовчуванням); на Colab повторний запуск
+  тієї самої конфігурації на тому ж типі GPU відтворював криву епоха в епоху.
+- Беремо `last.pt` після фіксованої кількості епох, а не `best.pt`: вибір епохи на
+  відкладених відео завищує результат.
+- Кожен JSON у `results/metrics/` містить git-коміт, перевизначення конфігу та
+  середовище запуску (`zfpv.utils.env_info()`).
+- Контрольні суми відео: `data/raw/CHECKSUMS.txt`, `config/new_videos.sha256`.
+- TODO: одна команда `make reproduce`, яка відтворює ключову цифру з презентації.
+
+## Структура репозиторію
+
+```
+src/zfpv/data/     каталог відео, кадри, COCO→YOLO, спліт і фолди за відео, аудит, тайли
+src/zfpv/train/    навчання (YOLO і torch-моделі), пресети аугментацій, перевірка вільного GPU
+src/zfpv/eval/     інтерфейс Detector + адаптери, спільний evaluator, хибні тривоги/хв,
+                   SAHI, трекер, Grad-CAM, Grounding DINO (zero-shot)
+scripts/           тонкі CLI над src/: download, prepare, cross_validate, train,
+                   evaluate, compare, gradcam, night.sh
+config/            default.yaml, experiments.yaml, спліт, контрольні суми
+results/           experiments.md, metrics/*.json, tables/, figures/, audit/
+notebooks/         аудит і Colab-експерименти EXP-001…010 (як запис)
+tests/             захист від витоків у спліті, метрики, трекер, SAHI, відновлення навчання
+data/, models/     у .gitignore, крім data card і README (умови ліцензії)
+docs/              пропоузал, постер, слайди, CONTRIBUTING.md
+```
+
+## Обмеження та ризики застосування
+
+- **Мало відео.** Ефективний розмір вибірки ближчий до кількості відео, ніж кадрів, тому
+  довірчі інтервали широкі; ніч представлена кількома відео, і висновки про ніч спираються
+  на одиничні відео.
+- **OSINT-матеріал:** перестиснене відео з соцмереж, різні камери й роздільності, можливе
+  зміщення в бік «вдалих» кадрів.
+- **Тільки зір.** Дрон поза кадром або з акустичною активацією система не бачить, це
+  принципове обмеження підходу.
+- **Не для бойового застосування без людини.** Детектор перевірено на малій кількості відео:
+  він може пропустити ціль або дати хибну тривогу. Його роль допоміжна, остаточне рішення
+  ухвалює людина. Умови датасету забороняють використання для систем ураження чи наведення.
 
 ## AI usage
 
+> **TODO (команда):** доповнити чесно, кожен учасник за себе. Методичка вимагає: які
+> інструменти, для чого саме, і як перевіряли результат.
+
+| Інструмент | Для чого | Як перевіряли |
+|---|---|---|
+| Claude (Anthropic) | структура й текст цього README за вимогами методички | звірили з кодом, `results/` і методичкою вручну |
+| TODO | TODO: генерація коду / рефакторинг / пошук літератури / текст | TODO: тести `pytest`, ручний перегляд, порівняння з документацією |
+
+Ми розуміємо і можемо пояснити кожен рядок коду та кожне рішення в проєкті.
+
 ## Contribution statement
 
-| Member | Contribution | Responsible for |
+> **TODO (команда):** заповнити ролі; сума має бути 100%, і розподіл має збігатися з історією
+> комітів.
+
+| Учасник | Внесок | Відповідальність / що зроблено |
 |---|---|---|
-| Andrii Kulbaba | 50% | TODO |
-| Oleksandr Lykhanskyi | 50% | TODO |
+| Андрій Кульбаба | 50% | Тренвсання моделей, аніз реузльатів  |
+| Олександр Лиханський | 50% | Пошук відео, розмітка, аналіз реузльатів  |
 
-## License and citation
+Обидва учасники погоджуються з цим розподілом.
 
-| | License |
+## Ліцензія та цитування
+
+| | Ліцензія |
 |---|---|
-| Code | MIT, see [`LICENSE`](LICENSE) |
-| Data | Z-FPV-v1 terms (research-use-only, gated), see [`data/README.md`](data/README.md) |
-| Trained models | Not published; inherit the data terms |
-| Text / poster / slides | CC BY 4.0 |
+| Код | MIT, див. [`LICENSE`](LICENSE) |
+| Дані | умови Z-FPV-v1 (research-use-only, gated), див. [`data/README.md`](data/README.md) |
+| Навчені моделі | не публікуються; успадковують умови даних |
+| Текст, постер, слайди | CC BY 4.0 |
+
+Ultralytics має ліцензію AGPL-3.0: це важливо, якщо модель колись постачатиметься разом з UGV.
+
+Основні джерела:
+
+1. UCU Autonomous UGV Club. *Z-FPV-v1 dataset*, 2026. <https://huggingface.co/datasets/ucu-autonomous-ugv/Z-FPV-v1>
+2. A. Yasmeen, O. Daescu. *Recent research progress on ground-to-air vision-based anti-UAV detection and tracking methodologies: a review.* Drones 9(1):58, 2025.
+3. N. Jiang et al. *Anti-UAV: a large multi-modal benchmark for UAV tracking*, 2021. arXiv:2101.08466
+4. N. Agrawal-Chung, Z. Moin. *Comparing surface landmine object detection models on a new drone flyby dataset*, 2024. arXiv:2410.19807
+5. F. C. Akyon, S. O. Altinuc, A. Temizel. *Slicing aided hyper inference and fine-tuning for small object detection (SAHI)*, 2022. arXiv:2202.06934
+6. Ultralytics YOLO, <https://github.com/ultralytics/ultralytics>; RF-DETR, <https://github.com/roboflow/rf-detr>; D-FINE; Grounding DINO.
+
+Репозиторій зроблено на основі [`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template).
