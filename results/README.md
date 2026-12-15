@@ -1,7 +1,6 @@
 # results/
 
-Committed, small, and the on
-ly place a reported number may come from.
+Committed, small, and the only place a reported number may come from.
 
 - `experiments.md`: one entry per experiment (hypothesis -> setup -> result -> conclusion).
 - `metrics/<run-id>.json`: output of the shared evaluator for one run, including

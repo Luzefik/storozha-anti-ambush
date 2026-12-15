@@ -12,7 +12,7 @@ export
 VENV   := .venv
 BIN    := $(VENV)/bin
 
-.PHONY: setup data test eval-new
+.PHONY: setup data test eval-new reproduce
 
 setup: ## Create .venv, install runtime+dev deps and this package, install pre-commit hooks
 	$(PYTHON) -m venv $(VENV)
@@ -31,4 +31,5 @@ test: ## Leakage guards and conversion tests (no gated data needed)
 eval-new: ## Score the Colab weights on the extra annotated videos (CPU, does not touch the GPU)
 	$(BIN)/python scripts/evaluate.py runs/colab/*/weights/best.pt --videos new --device cpu
 
-# TODO(team): add `reproduce` (data -> train -> evaluate) once the baseline exists.
+reproduce: ## Recompute the poster's headline numbers and figure from results/metrics (no GPU, no data)
+	$(BIN)/python scripts/reproduce.py

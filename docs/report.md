@@ -75,7 +75,7 @@ Full table, per size, per occlusion and per video: [`results/comparison-cv.md`](
 | YOLO26s, frozen backbone | 3 | 0.268 | 0.40 | 0.47 | ~10 |
 | YOLO26s + stronger augmentation | 3 | 0.324 | 0.44 | 0.52 | ~10 |
 | RF-DETR-M | 2 | 0.118 | 0.53 | 0.63 | ~25 |
-| D-FINE-S | 1 | 0.214 | 0.50 | 0.60 | ~27 |
+| D-FINE-S | 1 | 0.214 | 0.49 | 0.60 | ~27 |
 | Faster R-CNN R50 | 1 | 0.298 | 0.49 | 0.59 | ~37 |
 | **ensemble RF-DETR-M + YOLO26s (aug.)** | 2 | **0.334** | **0.55** | **0.65** | ~40 |
 | same ensemble, trained on Z-FPV-v1 only | 2 | 0.378 | 0.56 | 0.66 | ~40 |
