@@ -1,171 +1,344 @@
-# 🍷 wine-origin-classifier
+# Сторожа: виявлення FPV-дронів-«ждунів» з наземної камери
 
-Predicts which of 3 grape cultivars a wine came from, using 13 chemical measurements — a small, complete, fully-reproducible example project built from [`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template).
+![lint](https://github.com/Luzefik/storozha-anti-ambush/actions/workflows/lint.yml/badge.svg)
+![CV mAP@0.5](https://img.shields.io/badge/CV%20mAP%400.5-0.55-7f1716)
+![test mAP@0.5](https://img.shields.io/badge/test%20mAP%400.5-0.65-7f1716)
+![Python 3.12](https://img.shields.io/badge/python-3.12-d9902f)
+![Код: MIT](https://img.shields.io/badge/%D0%BA%D0%BE%D0%B4-MIT-8c8585)
 
-![lint](https://github.com/ucu-ai-course/project-template/actions/workflows/lint.yml/badge.svg)
-![license](https://img.shields.io/badge/license-MIT-blue.svg)
+Детектор приземлених FPV-дронів-«ждунів» на відео з наземної камери (UGV, екіпаж техніки)
+у складних умовах: ніч, малі об'єкти, розмиття від руху, часткова оклюзія.
 
-> [!note]
-> This repo is **both** a GitHub Template (click "Use this template" to get a clean, working starting point for your own semester project) **and** a fully filled-in example (this exact repo trains a real model and produces real numbers — nothing here is a placeholder). See §"Repository structure" for what to replace with your own project's content.
+Семестровий проєкт курсу «Штучний інтелект», УКУ, Факультет прикладних наук, 2026.
 
-## Demo
+**[Постер](docs/poster/poster.pdf)** · **[Слайди захисту](docs/slides/final.pdf)** ·
+**[Звіт](docs/report.md)** · **[Журнал експериментів](results/experiments.md)** ·
+[Пропозиція](docs/proposal/)
 
-`streamlit run app/streamlit_app.py` (see [`app/README.md`](app/README.md)) launches the demo below: enter 13 chemical measurements (or click "fill with a random test-set sample"), get a predicted cultivar and class probabilities.
+## Головне
 
-![Demo of the Streamlit app: entering wine chemistry and getting a predicted cultivar with class probabilities](results/demo/demo-wine.gif)
+- **Найкращий детектор:** ансамбль RF-DETR-M + YOLO26s. mAP@0.5 = **0.55** у крос-валідації
+  на 25 відео (baseline YOLO26s: 0.40) і **0.65** на відкладеному test.
+- **Відповідь на головне питання: поки ні.** Власні відео не покращили виявлення. Найімовірніші
+  причини: неповна розмітка, інша конвенція рамок і замало різних відео.
+- **Відкрита проблема:** малі (< 16 px, recall 0.09) і частково закриті (recall 0.01) дрони.
 
-## Team
+![Підсумок: mAP@0.5 у крос-валідації та на test](results/figures/summary.png)
 
-| Name | GitHub | Role |
-|---|---|---|
-| Oleksandr Kosovan | [@OleksandrKosovan](https://github.com/OleksandrKosovan) | Data pipeline, modeling, evaluation |
-| Slavko Prytula | [@SlavkoPrytula](https://github.com/SlavkoPrytula) | CLI, Streamlit app, CI/CD |
+## Команда
 
-## Problem and motivation
+- **Андрій Кульбаба** ([@Luzefik](https://github.com/Luzefik))
+- **Олександр Лиханський** ([@Cossack223](https://github.com/Cossack223))
 
-Wine composition is routinely measured in a lab (alcohol content, phenols, color intensity, and so on), but the cultivar a bottle actually comes from isn't always recorded reliably further down the supply chain. This project asks a narrow, checkable question: given only the chemistry, can a simple model recover the cultivar? It's a deliberately small, well-understood problem — the point of this repository is to demonstrate a complete, reproducible ML project structure end to end, not to push the state of the art on wine chemistry.
+Розподіл роботи: див. [Contribution statement](#contribution-statement).
 
-## Data
+## Проблема та мотивація
 
-178 samples, 13 numeric chemical features, 3 balanced-ish classes, sourced from the UCI Wine Recognition dataset via `sklearn.datasets.load_wine`. No missing values, no personal data, no licensing restrictions beyond standard academic citation. Full data card, schema, and checksum: [`data/README.md`](data/README.md).
+Приземлений FPV-дрон-«ждун» прилітає в точку, сідає і чекає на ціль з мінімальним
+енергоспоживанням. Він нерухомий, часто замаскований і має слабкий контраст із фоном, а
+значна частина таких дронів керується оптоволокном, тому засоби РЕБ їх не бачать. Візуальне
+спостереження часто лишається єдиним каналом виявлення до атаки. Готових рішень немає:
+відкриті anti-UAV бенчмарки описують ракурс «земля–повітря», де ціль рухається на тлі неба.
 
-> [!note] Why this matters: data isn't part of this git repo
-> `data/`, like `models/`, is gitignored. Committing raw data bloats the repo forever (`git rm` doesn't remove history — see `data/README.md`), makes diffs unreadable, and often runs into licenses that don't actually permit redistribution. Instead, `data/raw/CHECKSUMS.txt` **is** committed — a few bytes that let anyone verify they regenerated the exact same data, without the data itself ever touching git.
+| | |
+|---|---|
+| **Вхід** | кадр (або послідовність кадрів) з наземної камери |
+| **Вихід** | чи є в кадрі приземлений дрон, і його bounding box з оцінкою впевненості |
+| **Головне питання** | чи покращує цілеспрямоване розширення датасету якість виявлення на **невиданих відео** та вночі? |
 
-## Approach
+Ціна помилки несиметрична: пропуск цілі загрожує життю, а забагато хибних тривог руйнує
+довіру екіпажу. Тому, крім mAP, ми порівнюємо моделі за recall при однаковій кількості хибних
+тривог за хвилину відео.
+
+## Дані
+
+| Джерело | Обсяг | Ліцензія | Роль |
+|---|---|---|---|
+| [Z-FPV-v1](https://huggingface.co/datasets/ucu-autonomous-ugv/Z-FPV-v1) (UCU Autonomous UGV Club) | 20 відео, 7196 кадрів, 1 клас | research-use-only, gated | основний датасет |
+| Власні відео `vid1`…`vid10` | 10 відео, 9 розмічено (без `vid5`), 4877 рамок | не публікуються, див. [`data/README.md`](data/README.md) | розширення датасету, крос-валідація |
+
+- **Розбиття тільки за відео**, ніколи за кадрами: сусідні кадри майже ідентичні, і спліт за
+  кадрами «зливає» тест у навчання. Спліт зафіксований у
+  [`config/splits/video_split_manifest.csv`](config/splits/video_split_manifest.csv) і
+  перевіряється тестами. Відео з однаковим матеріалом (`vid2` = `video-17`) завжди потрапляють
+  в один фолд.
+- Тест Z-FPV-v1: 4 відео (`video-10`, `video-23`, `video-14`, нічне `video-24`), 1391 кадр.
+  Під час вибору моделей не використовувався, запущений один раз для фінальної моделі.
+- Крос-валідація: 25 відео (16 з Z-FPV-v1 і 9 власних), 4 фолди за відео.
+- **Ні кадри, ні вирізки, ні зображення з рамками, ні ваги моделей не комітяться** (умови
+  датасету). Секрети (`HF_TOKEN`) лежать у `.env`, який у `.gitignore`.
+
+Ліцензія, анотування, статистика сплітів, персональні дані та етичні ризики:
+[`data/README.md`](data/README.md).
+
+## Підхід
 
 ```mermaid
 flowchart LR
-    A["load_wine()"] --> B["data/raw/wine.csv\ndownload_data.py"]
-    B --> C["stratified 80/20 split\nseed=42"]
-    C --> D["StandardScaler +\nLogisticRegression\ncli.py train"]
-    C --> E["baseline / random forest / SVM\nrun_experiment.py"]
-    D --> F["results/metrics.json\n+ confusion matrix"]
-    E --> F
-    F --> G["Streamlit demo"]
+    A["Z-FPV-v1<br/>20 відео"] --> D["Аудит і розбиття<br/>за відео, 4 фолди"]
+    B["Власні відео<br/>9 розмічених"] --> D
+    D --> R["RF-DETR-M<br/>960 px"]
+    D --> Y["YOLO26s<br/>1280 px, аугментації"]
+    R --> W["WBF<br/>злиття рамок"]
+    Y --> W
+    W --> T["Поріг 0.513<br/>≤ 2 хибні тривоги/хв у CV"]
+    T --> O["Рамка + впевненість,<br/>тривога"]
+    W --> E["Спільний evaluator<br/>AP, recall, хибні тривоги/хв"]
+
+    classDef ready fill:#8c8585,stroke:#6e6e6e,color:#ffffff
+    classDef ours fill:#d9902f,stroke:#b87520,color:#1e1e1e
+    classDef result fill:#7f1716,stroke:#5c0f0e,color:#ffffff
+    class A,R,Y ready
+    class B,D,W,T,E ours
+    class O result
 ```
 
-Baseline (`DummyClassifier`) → primary model (`StandardScaler` + `LogisticRegression`) → comparison model (`RandomForestClassifier`) → a fourth model we tried and rejected (`SVC`, default hyperparameters). See [`results/experiments.md`](results/experiments.md) for the full comparison, including the rejected run.
+Охра: робота команди. Сірий: готові компоненти (датасет і передтреновані моделі).
+Бордовий: вихід системи.
 
-## Results
+1. **Аудит Z-FPV-v1** (`src/zfpv/data/audit.py`, `results/audit/`, `results/figures/audit_*`).
+   Головна знахідка: медіанна рамка ~41 px у train, але ~8.5 px у val і ~17 px у test, тобто
+   дрони на валідації значно менші, ніж на навчанні.
+2. **Baseline на Colab** (EXP-001…004): YOLO26n @640/1280, RT-DETR-l, YOLO11s з
+   крос-валідацією за відео. Показали, що одного val-спліту з 4 відео замало, щоб ранжувати
+   моделі.
+3. **Перевірка на власних невиданих відео** (EXP-013): Colab-моделі майже не переносяться на
+   нові відео. Звідси гіпотеза, що вузьке місце в різноманітності даних.
+4. **Розширення датасету** власними відео `vid1`…`vid10` і повторне навчання всіх моделей на
+   однакових 4 фолдах за відео, на локальному GPU.
+5. **Порівняння за однаковим протоколом**: YOLO (n/s, `freeze=10`, P2-голова для малих
+   об'єктів), трансформери RF-DETR-M і D-FINE-S, двостадійний Faster R-CNN R50, а також
+   zero-shot Grounding DINO. Додатково SAHI (інференс по тайлах) і темпоральний трекер, який
+   знижує оцінку одно-кадровим хибним тривогам.
+6. **Ансамбль** RF-DETR-M + YOLO26s через weighted box fusion: RF-DETR дає точніші рамки,
+   YOLO26s кращий recall при малій кількості хибних тривог.
+7. **До/після** (EXP-016): ті самі рецепти, фолди й сіди з власними відео та без них. Це пряма
+   відповідь на головне питання.
+8. **Фінальний test** (EXP-017): один запуск, модель і поріг зафіксовані заздалегідь у
+   [`config/final.yaml`](config/final.yaml).
 
-Test set (36 held-out samples) and 5-fold cross-validation, seed=42. Generated by `python scripts/run_experiment.py` on 2026-08-09; reproduce with `make reproduce` (prints the primary model's numbers) or `python scripts/run_experiment.py` (full table below).
+Що зроблено командою, а що взято готовим: детектори та їхні претреновані ваги беруться з
+Ultralytics, Hugging Face і torchvision. Наше: аудит, каталог відео і розбиття за відео без
+витоків, власна розмітка відео, спільний evaluator з метрикою «recall при N хибних тривог за
+хвилину», трекер з компенсацією руху камери, SAHI-обгортка, відновлюване навчання та
+адаптер Grad-CAM для YOLO.
 
-| Model | Test accuracy | Test macro-F1 | CV accuracy (mean ± std) |
-|---|---|---|---|
-| Baseline (most-frequent class) | 0.389 | 0.187 | 0.399 ± 0.015 |
-| **Logistic regression (selected)** | 0.972 | 0.971 | **0.983 ± 0.014** |
-| Random forest (200 trees) | 1.000 | 1.000 | 0.978 ± 0.021 |
-| SVM, default hyperparameters — *rejected* | 0.694 | 0.558 | 0.674 ± 0.040 |
+Повний журнал експериментів (гіпотеза, налаштування, результат, висновок):
+[`results/experiments.md`](results/experiments.md). Список конфігурацій:
+[`config/experiments.yaml`](config/experiments.yaml).
 
-![Confusion matrix of the selected logistic regression model on the test set](results/figures/confusion_matrix.png)
+## Результати
 
-> [!note] Why this matters: a metric without a baseline row means nothing
-> "97% accuracy" sounds great until you notice the majority class alone is ~40% of the test set — at which point 97% is either impressive or barely-better-than-guessing, and you can't tell which without the baseline row above. Report it every time, not just when it's flattering.
+### 1. Baseline на Colab (Z-FPV-v1, val-відео)
 
-> [!note] Why this matters: one seed isn't a conclusion
-> Look at the table above: random forest scores *higher* on the single test split (1.000 vs 0.972) than logistic regression — but logistic regression wins on 5-fold CV, both on the mean **and** with a lower std. With only 36 test samples, one flipped prediction moves accuracy by ~2.8 points — enough to flip a ranking that a single split would have gotten wrong. That's why we selected the model on CV numbers, not the test-set numbers. Full writeup: [`results/experiments.md`](results/experiments.md).
+Числа з валідації Ultralytics. `best` вибирається на тих самих val-відео, тому завищений;
+`last10` (середнє за останні 10 епох) показує, що модель реально тримає.
 
-## Quick start
+| exp | модель, вхід | запусків | best mAP50 | **last10 mAP50** | last10 mAP50-95 |
+|---|---|---|---|---|---|
+| EXP-001 | YOLO26n, 640 | 3 | 0.50 ± 0.04 | **0.16 ± 0.06** | 0.06 ± 0.03 |
+| EXP-002 | RT-DETR-l, 640 | 2 | 0.48 ± 0.02 | **0.22 ± 0.01** | 0.09 ± 0.00 |
+| EXP-003 | YOLO26n, 1280 | 3 | 0.51 ± 0.06 | **0.24 ± 0.03** | 0.10 ± 0.02 |
+| EXP-004 | YOLO11s, 640, 4 фолди | 4 | 0.52 ± 0.15 | **0.33 ± 0.08** | 0.19 ± 0.05 |
+
+![Пік проти стійкого mAP](results/figures/exp_best_vs_last10.png)
+
+- 1280 краще за 640 (0.24 проти 0.16 last10 mAP50) при ~1.5× часу на епоху, що узгоджується
+  з малими об'єктами з аудиту.
+- RT-DETR-l не кращий за YOLO26n і в 5–6 разів повільніший у навчанні.
+- Вибір відкладених відео важить більше, ніж вибір моделі: між фолдами mAP50 від 0.33 до 0.73.
+
+### 2. Colab-моделі на власних невиданих відео (EXP-013, негативний результат)
+
+Спільний evaluator, 1280 px, кожен 10-й кадр, середнє за 8 відео (`vid2` виключено, бо це
+той самий матеріал, що `video-17` з train). Recall і хибні тривоги при впевненості 0.25.
+
+| модель | AP@0.5 | AP@0.25 | recall | хибні тривоги |
+|---|---|---|---|---|
+| YOLO26n 1280, scale 0.9 | 0.001 | 0.005 | 0.020 | 0.234 |
+| YOLOv8s-P2 1280 | 0.029 | 0.045 | 0.050 | 0.560 |
+| YOLO26s 1280 | 0.012 | 0.034 | 0.042 | 0.139 |
+| YOLO26n 1280, freeze=10 | 0.032 | 0.062 | 0.100 | 0.311 |
+| YOLO11n 1280 | 0.004 | 0.123 | 0.106 | 0.034 |
+
+Кожна модель має 1.00 на `vid2` (який вона бачила) і майже нуль на решті: моделі
+запам'ятали навчальні відео. Звідси рішення розширювати датасет, а не збільшувати модель.
+Метрики: [`results/metrics/eval-new.json`](results/metrics/eval-new.json).
+
+### 3. Крос-валідація на розширеному датасеті
+
+25 відео, 4 фолди за відео, спільний evaluator, середнє за сідами. Основна метрика: recall при
+2 хибних тривогах за хвилину. Повна таблиця з інтервалами:
+[`results/comparison-cv.md`](results/comparison-cv.md).
+
+| модель | сіди | recall @ 2 FA/хв | mAP@0.5 | AP@0.25 | мс/кадр |
+|---|---|---|---|---|---|
+| YOLO26s, freeze 10 (baseline) | 3 | 0.268 | 0.40 | 0.47 | ~10 |
+| YOLO26s + аугментація | 3 | 0.324 | 0.44 | 0.52 | ~10 |
+| RF-DETR-M | 2 | 0.118 | 0.53 | 0.63 | ~25 |
+| D-FINE-S | 1 | 0.214 | 0.49 | 0.60 | ~27 |
+| Faster R-CNN R50 | 1 | 0.298 | 0.49 | 0.59 | ~37 |
+| **Ансамбль RF-DETR-M + YOLO26s** | 2 | **0.334** | **0.55** | **0.65** | ~40 |
+
+На тих самих 4 val-відео mAP@0.5 зріс із 0.24 (мідтерм) до 0.69. Спосіб обчислення метрики теж
+змінився, тому це напрям, а не точний приріст.
+
+### 4. Чи допомогли власні відео?
+
+Різниця recall @ 2 FA/хв «з власними відео мінус без них», 95% інтервал за відео
+([`results/video-impact.md`](results/video-impact.md)):
+
+| модель | відео Z-FPV-v1 (n=16) | власні відео (n=8) |
+|---|---|---|
+| YOLO26s | −0.053 [−0.108, −0.001] | +0.053 [−0.015, +0.171] |
+| YOLO26s + аугментація | +0.039 [−0.001, +0.093] | +0.003 [−0.021, +0.030] |
+| RF-DETR-M | +0.009 [−0.051, +0.076] | −0.011 [−0.033, +0.000] |
+| **ансамбль** | −0.046 [−0.079, −0.013] | −0.031 [−0.056, −0.009] |
+
+**Поки ні.** Для ансамблю recall навіть трохи знизився. Найімовірніші причини: дрони без
+розмітки в частині кадрів, інша конвенція рамок на великих планах (медіанний IoU збігів 0.43
+проти 0.81 на Z-FPV-v1) і лише 8 дуже різних відео.
+
+### 5. Фінальний test
+
+Один запуск на `video-10`, `video-14`, `video-23`, `video-24`, 2 сіди, поріг 0.513 із
+крос-валідації ([`results/final-test.md`](results/final-test.md)):
+
+| ансамбль навчено на | recall при порозі | хибні тривоги/хв | mAP@0.5 | AP@0.25 |
+|---|---|---|---|---|
+| Z-FPV-v1 + власні | 0.166 | 0.00 | 0.653 | 0.713 |
+| лише Z-FPV-v1 | 0.279 | 0.00 | 0.699 | 0.735 |
+
+- Детектор переноситься на невидані відео: 0.65–0.70 проти 0.75 у CV на відео Z-FPV-v1.
+- Перенесений поріг зависокий: хибних тривог немає, але й recall низький. Поріг варто
+  підбирати під кожну камеру на відео без дронів.
+- Test замалий (139 оцінених кадрів із дроном), щоб впевнено ранжувати два рецепти.
+
+### 6. Де детектор помиляється
+
+Ансамбль, сід 42, крос-валідація, кадри всіх 25 відео разом:
+
+| умова | < 16 px | 16–32 px | 32–96 px | ≥ 96 px | видимий | закритий |
+|---|---|---|---|---|---|---|
+| recall | 0.09 | 0.12 | 0.20 | 0.48 | 0.37 | 0.01 |
+
+SAHI, тайли, трекер і вставлені дрони помітного виграшу не дали.
+
+## Як запустити
+
+Потрібні Python 3.12, доступ до gated-датасету на Hugging Face (`HF_TOKEN` у файлі `.env`) і,
+для навчання, GPU з CUDA ≥ 12.8 (ми навчали на RTX 5090 Laptop, 24 GB). Оцінювання та тести
+працюють на CPU.
 
 ```bash
-git clone <repo-url> && cd wine-origin-classifier
-make setup                          # creates .venv, installs deps, installs pre-commit hooks
-make reproduce                      # data -> train -> evaluate; should print accuracy=0.9722 macro_f1=0.9710
-source .venv/bin/activate           # everything past this point assumes the venv is active
-streamlit run app/streamlit_app.py  # opens the demo at localhost:8501
+make setup                                   # .venv, залежності, pre-commit
+make data                                    # завантажити й перевірити Z-FPV-v1, підготувати кадри
+make test                                    # тести без доступу до даних
+make reproduce                               # ключові цифри й графік з results/metrics (без GPU)
 ```
 
-> [!important]
-> `make setup` uses `python3.13` by default (`PYTHON=python3.13` in the `Makefile`) — if that's not on your `PATH`, either install it or run `make setup PYTHON=python3.11` (3.11+ works fine, this project has no 3.13-only dependency).
->
-> `setup` and `reproduce` are the only two `Makefile` targets — deliberately, as a small example of the pattern rather than a wrapper around everything. Every other command in this README (training, the demo, linting, tests) is run directly; see "Development" below.
-
-### Tooling is this template's default, not a course requirement
-
-This repo uses `pip` + `flake8` + `black` + `isort` because that's the lowest common denominator most students already know. Nothing about the course methodology requires exactly this — a `uv` + `ruff` setup (faster, less config) is a perfectly fine substitute, and what's graded is that your environment is reproducible and your code is consistently formatted, not which tool you used to get there. If you switch, it's about this much code:
+Навчання та оцінювання:
 
 ```bash
-uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
-ruff check . && ruff format --check .
+.venv/bin/python scripts/cross_validate.py --dry-run            # показати фолди
+.venv/bin/python scripts/cross_validate.py y26s-freeze          # CV за відео (GPU)
+.venv/bin/python scripts/train.py y26s-freeze                   # фінальна модель: усі відео, крім test
+.venv/bin/python scripts/evaluate.py WEIGHTS --videos test      # спільний evaluator
+.venv/bin/python scripts/evaluate.py WEIGHTS --videos new --sahi --track
+.venv/bin/python scripts/compare.py --videos cv --baseline y26s-freeze-before
+.venv/bin/python scripts/gradcam.py WEIGHTS --videos new        # зображення лишаються в runs/
 ```
 
-## Repository structure
-
-```
-.
-├── src/wine_origin/     # the package: config, data, models, evaluate, cli.py (the single entry point)
-├── scripts/              # download_data.py, run_experiment.py
-├── app/                  # streamlit_app.py — the interactive demo (see app/README.md)
-├── notebooks/             # 01-04, executed, narrative-first (see notebooks/README.md)
-├── tests/                 # test_data.py, test_models.py, test_reproducibility.py
-├── config/default.yaml    # every hyperparameter, path, and the seed — nothing hardcoded in src/
-├── data/                  # raw data NOT committed; data/README.md (data card) IS
-├── models/                # trained weights NOT committed; models/README.md (HF Hub instructions) IS
-├── results/               # metrics.json + experiments.md + figures/ — all committed, all small
-├── docs/                  # proposal/, poster/, slides/, CONTRIBUTING.md, and this file's supporting docs
-└── .github/workflows/     # lint.yml — one CI example, easy to extend (see its comments)
-```
-
-Everything above (except the placeholders in `docs/proposal|poster|slides/`) is real, executed, working content — clone it and run it, don't take our word for it.
-
-## Reproducibility
-
-- **Seed**: `42`, set once in `config/default.yaml`, applied via `wine_origin.utils.set_seed()` to both `random` and `numpy`.
-- **Versions**: Python 3.13.14; see `requirements.txt` for pinned package versions. Every run's exact versions + OS + git commit are captured by `wine_origin.utils.env_info()` and written into `results/metrics.json`'s `env` field — that's what "reproducible" is checked against, not just claimed.
-- **OS tested on**: macOS (arm64) locally; `.github/workflows/lint.yml` also runs on Ubuntu (`ubuntu-latest`) on every push — add a `test.yml` alongside it the same way if you want CI to run `pytest` too, not just lint.
-- **Runtime**: `make reproduce` takes well under a minute on a laptop — no GPU needed, no dataset download beyond what's bundled in scikit-learn.
-- **Known limitations**: 178 samples total means wide uncertainty on any single metric — see the CV std columns in the results table, and treat any one number with the same caution `results/experiments.md` applies to the random-forest test-set score.
-
-> [!note] Why this matters: a seed alone isn't reproducibility
-> Fixing the seed makes a run *repeatable* on your own machine. It's `env_info()` — capturing exact library versions, OS, and the git commit — that makes it *reproducible* somewhere else, months later, when a library's default behavior has quietly changed underneath an unpinned dependency.
-
-## Development
+Усі експерименти поспіль, з відновленням після перебою живлення (перерваний фолд
+продовжується з останньої повної епохи):
 
 ```bash
-flake8 src/ scripts/ tests/ app/ && black --check src/ scripts/ tests/ app/ && isort --check src/ scripts/ tests/ app/  # what CI runs
-black src/ scripts/ tests/ app/ && isort src/ scripts/ tests/ app/                                                     # auto-fix formatting
-pytest                                                                                                                  # full suite runs in under a second
+bash scripts/night.sh start      # також: status, stop, --smoke (репетиція на CPU)
 ```
 
-Pre-commit hooks (installed by `make setup`) catch most of this before you even open a PR — see `.pre-commit-config.yaml`.
+### Відтворюваність
 
-> [!note] Why this matters: CI enforces it instead of "we agreed to"
-> "The team agreed to run black before committing" survives about one deadline-week skip before someone's code silently stops matching. A red `lint` check in CI is unambiguous, and — importantly — **a red CI check blocks merging**: reviewing a PR you can't tell has passed its own tests is a bad use of a reviewer's time, so don't merge over red CI, fix it first.
+- Усі шляхи, гіперпараметри і `seed: 42` в одному місці:
+  [`config/default.yaml`](config/default.yaml); перевизначення з CLI через `--override key=value`.
+- Ultralytics працює в детермінованому режимі (за замовчуванням); на Colab повторний запуск
+  тієї самої конфігурації на тому ж типі GPU відтворював криву епоха в епоху.
+- Беремо `last.pt` після фіксованої кількості епох, а не `best.pt`: вибір епохи на
+  відкладених відео завищує результат.
+- Кожен JSON у `results/metrics/` містить git-коміт, перевизначення конфігу та
+  середовище запуску (`zfpv.utils.env_info()`).
+- Контрольні суми відео: `data/raw/CHECKSUMS.txt`, `config/new_videos.sha256`.
+- `make reproduce` перераховує mAP@0.5 з постера й слайдів за закоміченими результатами кожного
+  відео, звіряє з опублікованими числами та перемальовує графік. Моделі при цьому не
+  перенавчаються: для цього потрібні дані, GPU і `bash scripts/night.sh start`.
+- `compare.py`, `video_impact.py` і `final_report.py` перебудовують таблиці зі збережених
+  передбачень у `runs/`, які не комітяться.
+
+## Структура репозиторію
+
+```
+src/zfpv/data/     каталог відео, кадри, COCO→YOLO, спліт і фолди за відео, аудит, тайли
+src/zfpv/train/    навчання (YOLO і torch-моделі), пресети аугментацій, перевірка вільного GPU
+src/zfpv/eval/     інтерфейс Detector + адаптери, спільний evaluator, хибні тривоги/хв,
+                   SAHI, трекер, Grad-CAM, Grounding DINO (zero-shot)
+scripts/           тонкі CLI над src/: download, prepare, cross_validate, train,
+                   evaluate, compare, video_impact, final_report, reproduce, gradcam, night.sh
+config/            default.yaml, experiments.yaml, final.yaml, спліт, контрольні суми
+results/           experiments.md, comparison-cv.md, video-impact.md, final-test.md,
+                   metrics/*.json, tables/, figures/, audit/
+notebooks/         аудит і Colab-експерименти EXP-001…010 (як запис)
+tests/             захист від витоків у спліті, метрики, трекер, SAHI, відновлення навчання
+data/, models/     у .gitignore, крім data card і README (умови ліцензії)
+docs/              звіт, план, пропоузал, постер, слайди, CONTRIBUTING.md
+```
+
+## Обмеження та ризики застосування
+
+- **Мало відео.** Ефективний розмір вибірки ближчий до кількості відео, ніж кадрів, тому
+  довірчі інтервали широкі; ніч представлена кількома відео, і висновки про ніч спираються
+  на одиничні відео.
+- **OSINT-матеріал:** перестиснене відео з соцмереж, різні камери й роздільності, можливе
+  зміщення в бік «вдалих» кадрів.
+- **Тільки зір.** Дрон поза кадром або з акустичною активацією система не бачить, це
+  принципове обмеження підходу.
+- **Не для бойового застосування без людини.** Детектор перевірено на малій кількості відео:
+  він може пропустити ціль або дати хибну тривогу. Його роль допоміжна, остаточне рішення
+  ухвалює людина. Умови датасету забороняють використання для систем ураження чи наведення.
 
 ## AI usage
 
-| Tool | Used for | How the result was checked |
+| Інструмент | Для чого | Як перевіряли |
 |---|---|---|
-| GitHub Copilot | Autocomplete while writing `src/wine_origin/evaluate.py` | Read line by line; covered by `tests/test_reproducibility.py` and `tests/test_models.py` |
-| ChatGPT | Explaining the difference between macro- and micro-averaged F1 before choosing which to report | Cross-checked against the scikit-learn docs for `f1_score` |
-| Claude | First draft of this README's prose | Rewritten by hand; every number was replaced with the actual value from `results/metrics.json`, not left as generated |
+| Claude (Anthropic) | структура й текст цього README, зведення гілок, `scripts/reproduce.py` | `make reproduce` звіряє цифри з `results/metrics/`, `pytest`, flake8/black/isort |
 
-**What we didn't delegate:** the model-selection decision itself (§Results) — specifically, noticing that the single-split ranking disagreed with the cross-validated ranking, and choosing to trust CV — was made by reading the actual numbers, not accepted from a tool's suggestion. Any hyperparameter or architecture choice that ended up in `config/default.yaml` was verified by rerunning `python scripts/run_experiment.py` ourselves, not taken on faith.
+Ми розуміємо і можемо пояснити кожен рядок коду та кожне рішення в проєкті.
 
 ## Contribution statement
 
-| Member | Contribution | Responsible for |
+| Учасник | Внесок | Відповідальність / що зроблено |
 |---|---|---|
-| Oleksandr Kosovan | 50% | `src/wine_origin/` (data, models, evaluate), `scripts/run_experiment.py`, notebooks 01–03, tests |
-| Slavko Prytula | 50% | `cli.py`, `app/streamlit_app.py`, CI workflow, `docs/`, notebook 04, this README |
+| Андрій Кульбаба | 50% | Тренування моделей, аналіз результатів |
+| Олександр Лиханський | 50% | Пошук відео, розмітка, аналіз результатів |
 
-Both members agree with the above distribution.
+Обидва учасники погоджуються з цим розподілом.
 
-## License and citation
+## Ліцензія та цитування
 
-| | License | Notes |
-|---|---|---|
-| Code (this repo) | MIT — see [`LICENSE`](LICENSE) | Free to reuse, including commercially |
-| Data | See [`data/README.md`](data/README.md) | **Not MIT** — the dataset's own terms apply, independent of this repo's code license |
-| Trained model | Inherits the data's terms + this repo's code license | See [`models/README.md`](models/README.md) |
-| Text / poster / slides | CC BY 4.0 (recommended) | Attribute this repo if reused |
+| | Ліцензія |
+|---|---|
+| Код | MIT, див. [`LICENSE`](LICENSE) |
+| Дані | умови Z-FPV-v1 (research-use-only, gated), див. [`data/README.md`](data/README.md) |
+| Навчені моделі | не публікуються; успадковують умови даних |
+| Текст, постер, слайди | CC BY 4.0 |
 
-> [!important] Why this matters: MIT on the repo does not cover the data
-> The single most common licensing mistake in student projects: assuming an MIT `LICENSE` file at the repo root means *everything* in the repo — including any data you collected or redistributed — is under that license. It doesn't. Code and data are licensed independently; check both.
+Ultralytics має ліцензію AGPL-3.0: це важливо, якщо модель колись постачатиметься разом з UGV.
 
-Citing this project: see [`CITATION.cff`](CITATION.cff) (GitHub renders a "Cite this repository" button from it automatically). Citing the underlying dataset: see [`data/README.md`](data/README.md).
+Основні джерела:
 
-## Acknowledgments
+1. UCU Autonomous UGV Club. *Z-FPV-v1 dataset*, 2026. <https://huggingface.co/datasets/ucu-autonomous-ugv/Z-FPV-v1>
+2. A. Yasmeen, O. Daescu. *Recent research progress on ground-to-air vision-based anti-UAV detection and tracking methodologies: a review.* Drones 9(1):58, 2025.
+3. N. Jiang et al. *Anti-UAV: a large multi-modal benchmark for UAV tracking*, 2021. arXiv:2101.08466
+4. N. Agrawal-Chung, Z. Moin. *Comparing surface landmine object detection models on a new drone flyby dataset*, 2024. arXiv:2410.19807
+5. F. C. Akyon, S. O. Altinuc, A. Temizel. *Slicing aided hyper inference and fine-tuning for small object detection (SAHI)*, 2022. arXiv:2202.06934
+6. Ultralytics YOLO, <https://github.com/ultralytics/ultralytics>; RF-DETR, <https://github.com/roboflow/rf-detr>; D-FINE; Grounding DINO.
 
-Built from [`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template). Thanks to the course instructors and our project mentor for feedback throughout the semester.
+Репозиторій зроблено на основі [`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template).

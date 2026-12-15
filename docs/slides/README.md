@@ -1,10 +1,6 @@
 # docs/slides/
 
-Put your presentation decks here, one subfolder or clearly-named file per milestone:
+[`final.pdf`](final.pdf): final defence slides, exported from Canva.
 
-- `midterm/` (or `midterm.pdf`) — midterm check-in slides
-- `final/` (or `final.pdf`) — final defense slides
-
-Same rule as the poster: pull numbers from `results/metrics.json` rather than
-hand-copying them, so slides don't quietly drift out of sync with what the code
-actually produces.
+Numbers come from `results/`; `make reproduce` checks the headline ones. After editing the
+deck in Canva, export it again so that this copy does not drift.

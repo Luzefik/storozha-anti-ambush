@@ -1,0 +1,9 @@
+# GPU training dependencies, on top of requirements.txt. Versions match the local machine
+# (RTX 5090 Laptop, 24 GB, CUDA 13). RTX 50xx needs a CUDA >= 12.8 build of torch.
+#
+# Licences matter if the model ever ships on the UGV: ultralytics is AGPL-3.0.
+--extra-index-url https://download.pytorch.org/whl/cu132
+torch==2.15.0
+torchvision
+ultralytics==8.4.211
+albumentations

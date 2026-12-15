@@ -1,0 +1,17 @@
+# What scripts/night.sh trains, top to bottom. Finished work is skipped. "sahi": also score on tiles.
+# "final <experiment>": train on every video but test (scripts/train.py).
+# Earlier rounds are finished: docs/plan.md, results/experiments.md.
+final rfdetr-m
+final y26s-freeze-domain
+final rfdetr-m-before
+final y26s-fd-before
+final rfdetr-m-s2
+final y26s-freeze-domain-s2
+final rfdetr-m-before-s2
+final y26s-fd-before-s2
+rfdetr-m-before
+y26s-fd-before
+ens-before
+rfdetr-m-before-s2
+y26s-fd-before-s2
+ens-before-s2
