@@ -24,7 +24,6 @@ from zfpv.train.fit import check_same_run, fit_any, load_detector, trained_weigh
 from zfpv.train.gpu import require_free
 from zfpv.utils import env_info, save_json
 
-
 DATA_OPTIONS = ("balance", "hard", "tiles", "paste")  # see zfpv.data.extra.extend
 
 

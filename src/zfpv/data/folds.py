@@ -78,6 +78,7 @@ def build_dataset(cfg: dict, name: str, train: list[Video], opts=None, weights=N
     opts: see zfpv.data.extra.extend.
     """
     from zfpv.data.extra import extend
+
     out = Path(cfg["paths"]["fold_dir"]) / name
     out.mkdir(parents=True, exist_ok=True)
     # cropped and uncropped frames must not mix
