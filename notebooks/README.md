@@ -24,6 +24,8 @@ needs, or that a script needs, goes into `src/zfpv/` and is imported.
 
 ## Running on Colab
 
+> Superseded by local training, see the root README. Kept as a record of EXP-001 to EXP-010.
+
 First cell of any notebook that trains on Colab:
 
 ```python

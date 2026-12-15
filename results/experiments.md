@@ -105,6 +105,120 @@ Same structure as an `exp:` commit body.
   `video-26`) is the weakest: first target for error analysis. Fold 1 (night + thermal) is
   the best: check whether those videos are simply easier (larger boxes).
 
+### EXP-013: Colab models on our own annotated videos (2026-12-09)
+
+- **Hypothesis:** the Colab models (EXP-005, 007 to 010) transfer to footage they never saw.
+- **Setup:** `scripts/evaluate.py --videos new`, 1280 px, every 10th frame, shared evaluator.
+  `vid2` shows the same footage as Z-FPV-v1 train `video-17`, so it is left out of the mean.
+  113 of 4877 boxes sit on no drone and are ignored (`new_videos.ignore` in the config).
+- **Result** (mean over 8 videos; recall and false alarms at confidence 0.25, IoU 0.25):
+
+  | run | AP@0.5 | AP@0.25 | recall | false alarms |
+  |---|---|---|---|---|
+  | exp005-yolo26n-1280-scale09 | 0.001 | 0.005 | 0.020 | 0.234 |
+  | exp007-yolov8s-p2-1280 | 0.029 | 0.045 | 0.050 | 0.560 |
+  | exp008-yolo26s-1280 | 0.012 | 0.034 | 0.042 | 0.139 |
+  | exp009-yolo26n-1280-freeze10 | 0.032 | 0.062 | 0.100 | 0.311 |
+  | exp010-yolo11n-1280 | 0.004 | 0.123 | 0.106 | 0.034 |
+
+- **Conclusion:** rejected. Every model scores 1.00 on the leaked `vid2` and almost nothing
+  elsewhere: they memorised the training videos. Model size is not the bottleneck, variety
+  of footage is. On Z-FPV-v1 val a different model wins on each of the 4 videos, so EXP-005
+  to EXP-010 cannot be ranked. `freeze=10` held its score best (last10 mAP50 0.39 against
+  0.12 to 0.26) and becomes the default.
+
+### EXP-014: twelve detectors, cross-validated by video (2026-12-10 … 12-11)
+
+- **Hypothesis:** a fair comparison (same folds, fixed epochs, shared evaluator) ranks the
+  architectures; adding our own videos to training helps.
+- **Setup:** `scripts/cross_validate.py`, 4 folds over 25 videos (`vid2` with `video-17`),
+  test videos untouched. YOLO 30 epochs at 1280, torch models 15 epochs at 960, seed 42,
+  RTX 5090 laptop. Main number: recall at 2 false alarms per minute (threshold pooled over
+  videos), then mAP@0.5. Full table: `results/comparison-cv.md`.
+- **Result:** RF-DETR-M has the best mAP@0.5 (0.525) and F1 but recall 0.119; YOLO26s with
+  stronger augmentation the best recall (0.348). Drones under 32 px are almost never found.
+- **Conclusion:** RF-DETR loses recall only on two videos: `vid7` (an antenna) and `vid3`
+  (boxes over the whole frame). Without them its recall would be 0.50, so its false alarms
+  are few but confident.
+
+### EXP-015: second round, ensembles and training-set changes (2026-12-11 … 12-12)
+
+- **Hypothesis:** ensembles, augmentation, balancing, pasted small drones and tiles raise
+  recall at a fixed false-alarm rate.
+- **Setup:** as EXP-014, one change per run (`config/experiments.yaml`, `docs/plan.md`).
+  Leaders repeated with seeds 43 and 44; numbers below are means over seeds.
+- **Result** (recall at 2 false alarms per minute, mAP@0.5; paired 95% interval over videos):
+
+  | change | seeds | recall | mAP@0.5 |
+  |---|---|---|---|
+  | YOLO26s + augmentation vs without | 3 | +0.056 [+0.015, +0.103] | +0.042 [0.000, +0.088] |
+  | ensemble RF-DETR + YOLO26s vs YOLO26s + augmentation | 2 | +0.009 [-0.033, +0.050] | **+0.105 [+0.052, +0.163]** |
+  | RF-DETR + pasted drones vs RF-DETR | 2 | +0.032 [-0.005, +0.076] | +0.022 [-0.021, +0.063] |
+  | RF-DETR + pasted drones + augmentation vs RF-DETR | 1 | +0.045 [+0.002, +0.099] | +0.009 |
+  | YOLO26s trained with vs without our videos | 2 to 3 | +0.002 [-0.048, +0.060] | -0.043 [-0.099, +0.014] |
+  | YOLO26s + pasted drones | 1 | 0.034 (collapse) | -0.011 |
+  | balance, tiles, augmentation for D-FINE / Faster R-CNN | 1 | no gain, or worse | no gain |
+
+- **Conclusion:** a second seed alone moved recall by up to 0.075, as much as most single-run
+  effects, so only effects that survive repetition count. The ensemble RF-DETR + YOLO26s is
+  the best candidate (recall 0.334, mAP@0.5 0.550, about 40 ms per frame). Pasted drones
+  make YOLO fire on on-screen interface marks (`video-15`). Hard frames are on hold: many
+  confident "false alarms" are drones nobody annotated (`video-2` frames 1055 to 1450), see
+  `runs/label-check/`.
+
+### EXP-016: effect of our own videos, paired with Z-FPV-v1-only runs (2026-12-12)
+
+- **Hypothesis:** adding our 9 videos to training helps on both old and new footage.
+- **Setup:** the same recipes trained without our videos (`*-before`), same folds, 2 seeds
+  each; paired difference per video, 95% bootstrap interval over videos; `vid2` left out
+  (same footage as `video-17`). Full table: `results/video-impact.md`.
+- **Result** (with minus without, recall at 2 false alarms per minute):
+
+  | model | old videos (n=16) | our videos (n=8) |
+  |---|---|---|
+  | YOLO26s | -0.053 [-0.108, -0.001] | +0.053 [-0.015, +0.171] |
+  | YOLO26s + augmentation | +0.039 [-0.001, +0.093] | +0.003 [-0.021, +0.030] |
+  | RF-DETR-M | +0.009 [-0.051, +0.076] | -0.011 [-0.033, +0.000] |
+  | ensemble | -0.046 [-0.079, -0.013] | -0.031 [-0.056, -0.009] |
+
+  AP@0.5 and AP@0.25 differences all have intervals containing 0.
+- **Conclusion:** no evidence that our videos help; for the ensemble they slightly lower
+  recall on both domains. Likely causes: incomplete labels (`video-2`, `video-7`,
+  `video-22`), a different box convention on close-ups (our boxes include propellers and
+  arms: median IoU of matched boxes 0.43 on our videos against 0.81 on Z-FPV-v1, no time
+  shift), and only 8 very different videos (on-screen interface, top views, close-ups).
+  AP@0.5 understates our videos; IoU 0.25 metrics fit them better. Repeat after the labels
+  are fixed.
+
+### EXP-017: final test, run once (2026-12-12)
+
+- **Hypothesis:** the ensemble chosen on cross-validation (EXP-015) holds up on the unseen
+  test videos at the pre-registered threshold.
+- **Setup:** `config/final.yaml`, fixed before the test: RF-DETR-M + YOLO26s with
+  augmentation, trained on every non-test video (`scripts/train.py`), seeds 42 and 43,
+  threshold 0.513; compared with the same recipe trained on Z-FPV-v1 only. Test videos
+  `video-10`, `video-14`, `video-23`, `video-24`: 54 s, 139 scored frames with a drone.
+  Full table: `results/final-test.md` (`scripts/final_report.py`).
+- **Result** (means over seeds and videos):
+
+  | model | recall at 0.513 | per seed | false alarms / min | mAP@0.5 | AP@0.25 |
+  |---|---|---|---|---|---|
+  | with our videos | 0.166 | 0.213 / 0.118 | 0.00 | 0.653 | 0.713 |
+  | with our videos, tracker | 0.159 | 0.243 / 0.075 | 0.00 | 0.661 | 0.721 |
+  | Z-FPV-v1 only | 0.279 | 0.098 / 0.459 | 0.00 | 0.699 | 0.735 |
+  | Z-FPV-v1 only, tracker | 0.281 | 0.120 / 0.441 | 0.00 | 0.693 | 0.732 |
+
+- **Conclusion:** the detector itself transfers. mAP@0.5 is 0.65 to 0.70 on the test,
+  against 0.75 in cross-validation on the 16 Z-FPV-v1 videos, the comparable figure because
+  the test videos are all Z-FPV-v1. The 0.55 over all 25 videos includes our harder ones. The threshold from cross-validation is too strict here:
+  no false alarm at all, and recall only 0.17 to 0.28. Recall at this threshold is unstable
+  (0.10 against 0.46 between two seeds of the same recipe), because many drone scores sit
+  just around it. The test is under a minute of video, so one false alarm is already about
+  1 per minute, and the two recipes cannot be told apart on it. Not part of the protocol,
+  looked at after the test: at threshold 0.3 the first ensemble finds 0.58 of drones with
+  about 3 false alarms per minute. A threshold should be set per camera on footage without
+  drones, not carried over from other videos.
+
 ## Planned
 
 All on the EXP-004 folds, same seed and epochs, compared on `last10` mean ± std.

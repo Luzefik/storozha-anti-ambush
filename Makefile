@@ -4,16 +4,20 @@
 # directly (see README.md's Quick start / Development sections for the exact
 # commands); add more targets here only if your team actually wants the shortcut.
 
-PYTHON ?= python3.13
+PYTHON ?= python3.12
+# HF_TOKEN and friends for `make data`; the file is gitignored
+-include .env
+export
+
 VENV   := .venv
 BIN    := $(VENV)/bin
 
-.PHONY: setup data test
+.PHONY: setup data test eval-new
 
 setup: ## Create .venv, install runtime+dev deps and this package, install pre-commit hooks
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install --upgrade pip
-	$(BIN)/pip install -r requirements.txt -r requirements-dev.txt
+	$(BIN)/pip install -r requirements.txt -r requirements-train.txt -r requirements-dev.txt
 	$(BIN)/pip install -e .
 	$(BIN)/pre-commit install
 
@@ -23,5 +27,8 @@ data: ## Download/verify Z-FPV-v1 -> frames -> YOLO labels (needs HF access to t
 
 test: ## Leakage guards and conversion tests (no gated data needed)
 	$(BIN)/pytest
+
+eval-new: ## Score the Colab weights on the extra annotated videos (CPU, does not touch the GPU)
+	$(BIN)/python scripts/evaluate.py runs/colab/*/weights/best.pt --videos new --device cpu
 
 # TODO(team): add `reproduce` (data -> train -> evaluate) once the baseline exists.

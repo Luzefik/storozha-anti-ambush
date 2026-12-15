@@ -1,0 +1,64 @@
+# Cross-validated with scripts/cross_validate.py on identical folds.
+
+# The Colab architectures, retrained the same way so that they can be compared.
+y26n:               {arch: yolo, weights: yolo26n.pt, augment: base}
+y26s:               {arch: yolo, weights: yolo26s.pt, augment: base}
+y11n:               {arch: yolo, weights: yolo11n.pt, augment: base}
+y8s-p2:             {arch: yolo, weights: yolov8s-p2.yaml, augment: base, pretrained: yolov8s.pt, batch: 4}
+
+# One change at a time from here on. Baseline: y26s-freeze.
+y26n-freeze:        {arch: yolo, weights: yolo26n.pt, augment: base, freeze: 10}
+y26s-freeze:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10}
+y26s-freeze-domain: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10}
+y11s-freeze:        {arch: yolo, weights: yolo11s.pt, augment: base, freeze: 10}
+
+# Main question of the proposal: does extending the dataset help? Same model and folds,
+# trained on Z-FPV-v1 only. Compare with y26s-freeze.
+y26s-freeze-before: {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, data: zfpv}
+
+# Transformers and a two-stage CNN.
+rfdetr-m:           {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960}
+dfine-s:            {arch: hf, weights: ustc-community/dfine-small-coco, augment: base, imgsz: 960}
+frcnn-r50:          {arch: fasterrcnn, weights: coco, augment: base, imgsz: 960}
+
+# Round 2 (docs/plan.md). Each block changes one thing against the model named in its comment.
+# Stronger augmentation, against the model without -domain.
+rfdetr-m-domain:    {arch: hf, weights: Roboflow/rf-detr-medium, augment: domain, imgsz: 960}
+dfine-s-domain:     {arch: hf, weights: ustc-community/dfine-small-coco, augment: domain, imgsz: 960}
+frcnn-r50-domain:   {arch: fasterrcnn, weights: coco, augment: domain, imgsz: 960}
+# Frames with false alarms, against rfdetr-m. -random: equally many random frames (control).
+rfdetr-m-hard:      {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, hard: {from: rfdetr-m, per_video: 40, min_score: 0.05}}
+rfdetr-m-random:    {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, hard: {from: rfdetr-m, per_video: 40, min_score: 0.05, control: true}}
+# Training set, against y26s-freeze-domain.
+y26s-fd-balance:    {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, balance: 80}
+y26s-fd-paste:      {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, paste: 400}
+y26s-fd-tiles:      {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, tiles: 400}
+y26s-fd-hard:       {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, hard: {from: y26s-freeze-domain, per_video: 40, min_score: 0.05}}
+# Same, against rfdetr-m.
+rfdetr-m-balance:   {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, balance: 80}
+rfdetr-m-paste:     {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, paste: 400}
+# Several models as one; nothing is trained.
+ens-rfdetr-y26s:    {arch: ensemble, members: [rfdetr-m, y26s-freeze-domain]}
+ens-frcnn-y26s:     {arch: ensemble, members: [frcnn-r50, y26s-freeze-domain]}
+ens-rfdetr-frcnn:   {arch: ensemble, members: [rfdetr-m, frcnn-r50]}
+ens-3:              {arch: ensemble, members: [rfdetr-m, frcnn-r50, y26s-freeze-domain]}
+ens-4:              {arch: ensemble, members: [rfdetr-m, dfine-s, frcnn-r50, y26s-freeze-domain]}
+# Second seed: how much of a difference is luck.
+y26s-freeze-s2:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, seed: 43}
+y26s-freeze-domain-s2: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, seed: 43}
+y26s-freeze-before-s2: {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, data: zfpv, seed: 43}
+rfdetr-m-s2:           {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, seed: 43}
+# Round 3: repeat what looked good, so that a seed's luck is not reported as an effect.
+rfdetr-m-paste-s2:     {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, paste: 400, seed: 43}
+rfdetr-m-paste-domain: {arch: hf, weights: Roboflow/rf-detr-medium, augment: domain, imgsz: 960, paste: 400}
+y26s-freeze-domain-s3: {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, seed: 44}
+y26s-freeze-s3:        {arch: yolo, weights: yolo26s.pt, augment: base, freeze: 10, seed: 44}
+ens-rfdetr-y26s-s2:    {arch: ensemble, members: [rfdetr-m-s2, y26s-freeze-domain-s2]}
+ens-paste-y26s:        {arch: ensemble, members: [rfdetr-m-paste, y26s-freeze-domain]}
+# Does training on our own videos help? The final recipe without them (data: zfpv).
+rfdetr-m-before:       {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, data: zfpv}
+rfdetr-m-before-s2:    {arch: hf, weights: Roboflow/rf-detr-medium, augment: base, imgsz: 960, data: zfpv, seed: 43}
+y26s-fd-before:        {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, data: zfpv}
+y26s-fd-before-s2:     {arch: yolo, weights: yolo26s.pt, augment: domain, freeze: 10, data: zfpv, seed: 43}
+ens-before:            {arch: ensemble, members: [rfdetr-m-before, y26s-fd-before]}
+ens-before-s2:         {arch: ensemble, members: [rfdetr-m-before-s2, y26s-fd-before-s2]}

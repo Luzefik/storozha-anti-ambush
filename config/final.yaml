@@ -1,0 +1,19 @@
+# Fixed BEFORE the test videos are scored (2026-12-12). Do not change after seeing them.
+#
+# Model: ensemble of RF-DETR-M and YOLO26s (freeze 10, stronger augmentation), both
+# trained on every non-test video (scripts/train.py). Chosen on cross-validation:
+# results/experiments.md, EXP-015.
+model: [rfdetr-m, y26s-freeze-domain]
+seeds: [42, 43]                 # one ensemble per seed, the result is the mean
+test_videos: [video-10, video-14, video-23, video-24]   # Z-FPV-v1 test, never used before
+
+# Alarm threshold: the one that gave 2 false alarms per minute in cross-validation
+# (seed 42: 0.5215, seed 43: 0.5044), mean of the two. The test then shows how many false
+# alarms per minute it really gives, and recall at it.
+threshold: 0.513
+main_metric: recall at the fixed threshold, mean over test videos
+also_reported: [false alarms per minute at the threshold, mAP@0.5, AP@0.25, with tracker]
+
+# Effect of our own videos on the old-domain test: the same recipe trained on Z-FPV-v1 only
+# (rfdetr-m-before + y26s-fd-before), same seeds, same threshold.
+compare_with: [rfdetr-m-before, y26s-fd-before]
