@@ -1,3 +1,5 @@
 # docs/poster/
 
-Put your final poster PDF here (`poster.pdf`) — that's enough, no source file required.
+[`poster.pdf`](poster.pdf): final poster, A2 portrait, exported from Canva.
+
+Numbers come from `results/`; `make reproduce` checks the headline ones.
